@@ -14,7 +14,9 @@ analysis
 analytics
 anova
 anti
+antitrasformazione
 antitrasformazioni
+l'antitrasformazione
 arg
 armijo
 array
@@ -101,6 +103,7 @@ curv
 cut
 cw
 cyan
+d4
 dall'
 dall'embedding
 dall'header
@@ -173,6 +176,7 @@ feature
 features
 featureset
 federation
+fenomenologicamente
 foreach
 ff
 ffc
@@ -522,6 +526,7 @@ source
 sparsità
 spec
 specchiatura
+specchiature
 spedithe
 sql
 square

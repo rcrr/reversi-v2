@@ -870,3 +870,32 @@ D-698 | 2026-11-26 | The board chapter gained its game-mechanics section: \S3 "L
          `dict.txt` gained four words (`flip`, `flippati`, `Kogge`, `Stone`); four English words were rephrased out of
          the prose (`strided`, `dispatch`, `sandwich` x2). Verified: forced chapter 040 build clean, full book build
          clean, `make spell` green.
+
+D-699 | 2026-11-26 | The board chapter absorbed the D4 section and the old chapter was retired. (1) The section
+         "Geometria della board: il gruppo diedrale D4" was rewritten into `reversi_040_board.tex` as section 4, after
+         "La meccanica del gioco": the eight symmetries with the paired-board rotation figure (two othelloboards, the
+         cell labels of the 90-degree clockwise rotation), the consolidated eight-element table in the code slot order
+         (replacing three duplicated tables), the subgroup lattice with the Hasse diagram, the Cayley table, the
+         generators and the rs = sr^3 relation, the discrete-grid action with the diagonal fixed points and the V4(d)
+         degeneration, and the delta-swap implementation (the 28/14/7 halving for fa1h8, the 36/18/9 and 1/2/4 for fh1a8
+         and fvert, the eight-stage byte reversal for fhori, the rotations derived from reflection compositions exactly
+         as the code implements them). (2) `reversi_042_board_old.tex` was deleted and its \include removed from
+         `main.tex`; the 040 header comment no longer references it. (3) An audit of the chapter against `board.py`
+         found four anomalies, all fixed: GameValue was attributed to `reversi.board` although it is defined in
+         `reversi.endgame_solver` (removed from the chapter); the initial-position figure used the othelloboard 1/2
+         colour coding (1 = white, 2 = black per othelloboard.sty) with the colours swapped relative to
+         `initial_game_position()` (corrected, caption in Italian with the legend); "una per nozione" did not match the
+         two-notions/three-functions count (reworded); "stesso schema" was false for fhori (reworded). (4) Gaps B1-B5,
+         B7, B8 were closed concisely: `initial_game_position`, the PLAYER constants and `other_player`, the
+         Square/Move/Bitboard helper functions, the position utilities (`collisions`, `empties`, `eq`, `print`,
+         `is_move_legal`, `legal_moves_count`, `count_difference`), the end-game value functions
+         (`position_final_value`, `final_value_of`, `position_has_to_pass`, `position_is_game_over`), the position-level
+         D4 transformations, and the GamePosition API (constructors, the 65-character string form, the `game_position_*`
+         twins). B6 (Zobrist) and B9 (the `trans_fs` lists) were deliberately left out of the chapter. (5) Section 2.1
+         typography: the long non-splittable \texttt tokens (the hex constants, the slash-joined helper names) forced
+         typeset lines 40-60pt beyond the right margin; five \linebreak commands were inserted at the phrase boundaries
+         so every line of the chapter (pages 13-21 scanned word-by-word) now stays inside the margin; the source lines
+         of 2.1 were also wrapped at <= 110 columns. `dict.txt` gained `specchiature`, `fenomenologicamente`, `d4` and
+         `l'antitrasformazione`; the four D4 labels use the book lowercase-hyphen convention. Verified: full build
+         clean, no multiply-defined labels, make spell green. The user approved the text, accepted the 2.1 line breaks
+         as "brutto da vedere, ma meglio", and deferred the aesthetic refinement to the end of the book fine-tuning.

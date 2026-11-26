@@ -567,3 +567,11 @@ Format rules: notes/log_rules.md (rigid — follow when editing this file).
   source-anchored. `dict.txt` gained `flip`, `flippati`, `Kogge`, `Stone`; the English words `strided`, `dispatch` and
   `sandwich` were rephrased out of the prose. Verified: forced 040 build clean, full build clean, spell green. The user
   praised the section and gave the checkin.
+- D-699: the board chapter absorbed the D4 section (rewritten as section 4 with the paired-board rotation figure, the
+  consolidated slot-order element table, the lattice, the Cayley table, the generators, the discrete-grid action and the
+  delta-swap implementation) and the old chapter `reversi_042_board_old.tex` was deleted (include removed from
+  main.tex). The code-vs-text audit fixed four anomalies (the GameValue module attribution, the swapped figure colours
+  1/2 vs the code, the "una per nozione" count, the fhori "stesso schema") and closed gaps B1-B5/B7/B8 concisely; B6
+  (Zobrist) and B9 left out. Section 2.1 got five \linebreak commands so no line overflows the right margin (verified
+  word-by-word on pages 13-21) and its source lines were wrapped at <= 110 columns. dict.txt gained four words.
+  Verified: full build clean, spell green. The user approved and gave the checkin.

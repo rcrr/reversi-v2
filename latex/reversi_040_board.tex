@@ -25,10 +25,7 @@
 % or visit the site <http://www.gnu.org/licenses/>.
 %
 %-----------------------------------------------------------------------------
-% Capitolo: La board (nuova versione — riscrittura completa in corso).
-%
-% La versione precedente e' conservata in reversi_042_board_old.tex
-% (capitolo "La board (old)") finche' questa riscrittura non e' completata.
+% Capitolo: La board.
 %
 \part{Fondamenti}
 
@@ -36,44 +33,74 @@
 
 \section{Rappresentazione del dominio}
 
-La board di Reversi è composta da 64 celle, otto righe ed otto colonne, numerate da 0, in alto a sinistra (North-West, NW),
-a 63, in basso a destra (South-East, SE): una singola cella è un \texttt{Square}, l'alias di tipo \texttt{numpy.uint8}.
+La board di Reversi è composta da 64 celle, otto righe ed otto colonne, numerate da 0,
+in alto a sinistra (North-West, NW),
+a 63, in basso a destra (South-East, SE): una singola cella è un \texttt{Square},
+l'alias di tipo \texttt{numpy.uint8}.
 
-Gli oggetti introdotti nel capitolo sono definiti nel modulo \texttt{reversi.board}. La posizione di gioco — nel
-vocabolario del codice, la \texttt{Position} — è rappresentata con due \texttt{Bitboard}, ciascuna un intero a 64 bit
+Gli oggetti introdotti nel capitolo sono definiti nel modulo \texttt{reversi.board}.
+La posizione di gioco — nel
+vocabolario del codice, la \texttt{Position} — è rappresentata con due \texttt{Bitboard},
+ciascuna un intero a 64 bit
 senza segno: \texttt{Bitboard} è l'alias di tipo \texttt{numpy.uint64}, e
-\texttt{Position} è il dtype strutturato nativo di NumPy con i due campi \texttt{mover} e \texttt{opponent}, ciascuno
+\texttt{Position} è il dtype strutturato nativo di NumPy
+con i due campi \texttt{mover} e \texttt{opponent}, ciascuno
 di tipo \texttt{Bitboard}
-(\texttt{Position = np.dtype([(\textquotesingle mover\textquotesingle, Bitboard), (\textquotesingle opponent\textquotesingle, Bitboard)])}).
+(\texttt{Position = np.dtype([(\textquotesingle mover\textquotesingle, Bitboard),
+(\textquotesingle opponent\textquotesingle, Bitboard)])}).
 
-Ognuno dei 64 bit di una \texttt{Bitboard} è associato ad una cella: il bit meno significativo (il bit 0) è associato
-alla cella \texttt{A1}, il bit più significativo (il bit 63) alla cella \texttt{H8}, procedendo da sinistra verso
+Ognuno dei 64 bit di una \texttt{Bitboard} è associato ad una cella:
+il bit meno significativo (il bit 0) è associato
+alla cella \texttt{A1}, il bit più significativo (il bit 63) alla cella \texttt{H8},
+procedendo da sinistra verso
 destra per righe.
 
-A differenza della notazione classica usata nel ben più diffuso gioco degli scacchi, qui la convenzione fissata
-nel vocabolario del progetto vede la riga 1 in alto (\texttt{row\_1}, [A1, B1, C1, D1, E1, F1, G1, H1]) e la colonna a
+A differenza della notazione classica usata nel ben più diffuso gioco degli scacchi,
+qui la convenzione fissata
+nel vocabolario del progetto vede la riga 1 in alto
+(\texttt{row\_1}, [A1, B1, C1, D1, E1, F1, G1, H1]) e la colonna a
 (\texttt{column\_a}, [A1, A2, A3, A4, A5, A6, A7, A8]) a sinistra.
 
-Il campo \texttt{mover} rappresenta le celle, anche dette pietre (stones) del giocatore che deve effettuare la mossa,
-il campo \texttt{opponent} le celle dell'avversario. La \texttt{Position} si costruisce con la funzione pubblica
-\texttt{make\_position(mover, opponent)} definita nel modulo \texttt{reversi.board}, al pari di tutti gli altri
+Il campo \texttt{mover} rappresenta le celle,
+anche dette pietre (stones) del giocatore che deve effettuare la mossa,
+il campo \texttt{opponent} le celle dell'avversario.
+La \texttt{Position} si costruisce con la funzione pubblica
+\texttt{make\_position(mover, opponent)} definita nel modulo \texttt{reversi.board},
+al pari di tutti gli altri
 oggetti introdotti nel presente capitolo.
 
-Ad esempio la posizione iniziale di gioco, come mostrato in figura~\ref{fig:bitboard-bit-ordine} (a),
-viene costruita dalla chiamata \texttt{make\_position(p, o)} dove \texttt{p} = \texttt{Bitboard(0x0000000810000000)},
+Ad esempio, la posizione iniziale di gioco — mostrata in figura~\ref{fig:bitboard-bit-ordine} (a)\linebreak
+e restituita dalla funzione \texttt{initial\_game\_position()} — è la chiamata\linebreak
+\texttt{make\_position(p, o)} dove \texttt{p} = \texttt{Bitboard(0x0000000810000000)},\linebreak
 e \texttt{o} = \texttt{Bitboard(0x0000001008000000)}.
 
 Unico vincolo, o invariante, della rappresentazione è la formula: \texttt{mover \& opponent == 0},
-che formalizza il divieto di avere sia un disco del giocatore che uno dell'avversario contemporaneamente nella stessa
+che formalizza il divieto di avere sia un disco del giocatore
+che uno dell'avversario contemporaneamente nella stessa
 cella.
 
 Una cella è vuota quando il bit corrispondente è zero sia nel \texttt{mover} che nel \texttt{opponent}.
+L'invariante si controlla con \texttt{position\_collisions} (le celle occupate da entrambi) e
+\texttt{position\_check\_collisions}; \texttt{position\_empties} e \texttt{position\_empty\_count}
+restituiscono le celle vuote, \texttt{position\_eq} confronta due posizioni campo per campo, e
+\texttt{position\_print} la stampa in testo. Per le celle e le bitboard il modulo offre una serie di\linebreak
+ausili: \texttt{square\_from\_str}/\texttt{square\_to\_str} (i nomi \texttt{A1}..\texttt{H8}),\linebreak
+\texttt{square\_as\_bitboard}, \texttt{bitboard\_from\_hex\_str}, \texttt{bitboard\_count} (il
+\emph{popcount}), \texttt{bitboard\_bsr}/\texttt{bitboard\_bsf} (l'indice del bit più, rispettivamente
+meno, significativo) e \texttt{bitboard\_print}.
 
-Non va confusa la \texttt{Position} con la \texttt{GamePosition}: quest'ultima aggiunge alla \texttt{Position} il
-campo \texttt{player} — il giocatore che deve muovere — e si usa dove l'informazione su chi deve muovere deve essere
-esplicita. Il \texttt{Player} è definito come l'alias di tipo \texttt{numpy.uint8}, mentre il \texttt{GameValue} è
-l'alias di tipo \texttt{numpy.int8} per il valore esatto di una posizione risolta, sull'intervallo pieno
-$[-64, +64]$.
+Non va confusa la \texttt{Position} con la \texttt{GamePosition}:
+quest'ultima aggiunge alla \texttt{Position} il
+campo \texttt{player} — il giocatore che deve muovere —
+e si usa dove l'informazione su chi deve muovere deve essere
+esplicita. Il \texttt{Player} è l'alias di tipo \texttt{numpy.uint8}, con le due costanti
+\texttt{PLAYER\_BLACK} = 0 e \texttt{PLAYER\_WHITE} = 1 e la funzione \texttt{other\_player} che restituisce
+l'altro giocatore. La \texttt{GamePosition} si costruisce con \texttt{make\_game\_position} (oppure
+\texttt{make\_game\_position\_from\_position}), si scambia in stringa di 65 caratteri con\linebreak
+\texttt{game\_position\_from\_str}/\texttt{game\_position\_to\_str} — i 64 caratteri della board
+(\texttt{.}, \texttt{b}, \texttt{w}) seguiti dal carattere del giocatore — e possiede le controparti
+\texttt{game\_position\_*} delle funzioni di posizione (\texttt{make\_move}, \texttt{legal\_moves},
+\texttt{final\_value}).
 
 \begin{figure}[htbp]
   \centering
@@ -85,14 +112,14 @@ $[-64, +64]$.
         \othelloarrayfirstrow   {0}{0}{0}{0}{0}{0}{0}{0}
         \othelloarraysecondrow  {0}{0}{0}{0}{0}{0}{0}{0}
         \othelloarraythirdrow   {0}{0}{0}{0}{0}{0}{0}{0}
-        \othelloarrayfourthrow  {0}{0}{0}{2}{1}{0}{0}{0}
-        \othelloarrayfifthrow   {0}{0}{0}{1}{2}{0}{0}{0}
+        \othelloarrayfourthrow  {0}{0}{0}{1}{2}{0}{0}{0}
+        \othelloarrayfifthrow   {0}{0}{0}{2}{1}{0}{0}{0}
         \othelloarraysixthrow   {0}{0}{0}{0}{0}{0}{0}{0}
         \othelloarrayseventhrow {0}{0}{0}{0}{0}{0}{0}{0}
         \othelloarrayeighthrow  {0}{0}{0}{0}{0}{0}{0}{0}
       \end{othelloboard}
     }
-    \caption{Initial game position.}
+    \caption{La posizione iniziale di gioco (1 = bianco, 2 = nero).}
   \end{subfigure}
   \hfill
   \begin{subfigure}[b]{0.45\textwidth}
@@ -245,7 +272,9 @@ Una mossa di gioco è un \texttt{Move}: anch'esso l'alias di tipo \texttt{numpy.
 celle — la mossa consiste nel riempire la cella con un disco — e sopra di essi stanno i tre codici non-cella:
 \texttt{MOVE\_PA} (64) per il pass, un'azione ben definita dalle regole del gioco; \texttt{MOVE\_NA} (65) per
 "not available", uno stato di flag del programma; \texttt{MOVE\_UN} (66) per "unknown", usato ad esempio quando è
-ignota la mossa genitore di una data posizione. Le tre costanti nominate sono la fonte unica di questi valori.
+ignota la mossa genitore di una data posizione. Le tre costanti nominate sono la fonte unica di questi
+valori. Ai codici di mossa corrispondono gli ausili \texttt{move\_from\_str}, \texttt{move\_to\_str}
+e \texttt{move\_as\_bitboard}.
 
 \section{La meccanica del gioco}
 
@@ -256,7 +285,8 @@ direzioni — una sequenza contigua di uno o più dischi dell'\texttt{opponent} 
 Una mossa che non chiude alcuna sequenza in nessuna direzione è illegale. Se il giocatore che deve muovere
 non ha mosse legali, \emph{passa}: la sua volta torna all'avversario e la board resta invariata.
 
-Il modulo \texttt{reversi.board} offre tre funzioni pubbliche per questa meccanica, una per nozione.
+Il modulo \texttt{reversi.board} offre tre funzioni pubbliche per questa meccanica: una per la mossa
+legale, una per il flip, e una per l'esecuzione della mossa.
 \texttt{position\_legal\_moves(p)} restituisce l'insieme delle mosse legali della posizione \texttt{p}, come
 \texttt{Bitboard} con un bit per ogni cella legale. \texttt{position\_flips(p, move)} restituisce la coppia
 (insieme dei dischi flippati, posizione aggiornata): con \texttt{move} = 0 (il pass) i giocatori sono scambiati
@@ -264,7 +294,13 @@ e l'insieme di flip è vuoto; con una mossa illegale la posizione aggiornata è 
 \texttt{position\_make\_move(p, move)} esegue la mossa — un codice cella 0..63 oppure 64
 (\texttt{MOVE\_PA}) — e restituisce la posizione aggiornata, con la stessa semantica: il pass scambia i
 giocatori, la mossa illegale restituisce \texttt{None}. Le funzioni non verificano la legalità: il contratto è
-che chi le chiama passi mosse legali o il pass.
+che chi le chiama passi mosse legali o il pass. \texttt{position\_is\_move\_legal(p, move)} verifica la
+legalità di una mossa, \texttt{position\_legal\_moves\_count} ne conta l'insieme,
+\texttt{position\_count\_difference} restituisce la differenza di dischi, e
+\texttt{position\_final\_value} (con la versione per-lane \texttt{final\_value\_of}) il valore di fine
+gioco — la differenza di dischi, con le celle vuote contate per chi ne ha di più — sull'intervallo
+$[-64, +64]$; \texttt{position\_has\_to\_pass} e \texttt{position\_is\_game\_over} riconoscono il
+pass e la fine della partita.
 
 Le tre funzioni sono \emph{duali}: una sola funzione serve sia la forma scalare che quella vettorizzata. Con un
 \texttt{Position} scalare restituiscono il risultato scalare; con un \texttt{PositionArray} (un array NumPy di
@@ -331,3 +367,449 @@ dischi del raggio — è esattamente il materiale del flip; gli insiemi delle ot
 accumulati, ed escluso il disco della mossa stessa. Il costo di tutte e due le geometrie è così una
 manciata di operazioni di bit per direzione, costante e indipendente dalla densità della board: è questo
 che rende economico sia il percorso scalare sia il kernel di batch.
+
+\section{Geometria della board: il gruppo diedrale \texorpdfstring{$\bm{D_4}$}{D4}}
+
+La bitboard è passibile di otto trasformazioni geometriche: le quattro rotazioni rigide di
+$0^\circ$, $90^\circ$, $180^\circ$ e $270^\circ$ in senso orario, e le quattro specchiature
+rispetto agli assi di simmetria del quadrato — l'asse verticale mediano, l'asse orizzontale
+mediano e le due diagonali. A ogni trasformazione è associata l'\emph{antitrasformazione},
+l'inversa che riporta la bitboard nell'assetto originale. Le otto trasformazioni sono usate per
+generare le istanze simmetriche dei pattern e per calcolarne gli indici.
+
+A titolo di esempio, la board etichettata con il nome delle proprie celle, e la medesima
+ruotata di $90^\circ$ in senso orario (figura~\ref{fig:rotazione90}): in (b) ogni cella porta
+il nome della cella da cui proviene il suo contenuto.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{subfigure}[b]{0.45\textwidth}
+    \centering
+    \scalebox{0.7}{
+      \begin{othelloboard}{1}
+        \dotmarkings
+        \othelloarrayfirstrow   {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarraysecondrow  {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarraythirdrow   {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarrayfourthrow  {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarrayfifthrow   {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarraysixthrow   {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarrayseventhrow {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarrayeighthrow  {0}{0}{0}{0}{0}{0}{0}{0}
+        %
+        \posannotation{a1}{\small A1}
+        \posannotation{b1}{\small B1}
+        \posannotation{c1}{\small C1}
+        \posannotation{d1}{\small D1}
+        \posannotation{e1}{\small E1}
+        \posannotation{f1}{\small F1}
+        \posannotation{g1}{\small G1}
+        \posannotation{h1}{\small H1}
+        \posannotation{a2}{\small A2}
+        \posannotation{b2}{\small B2}
+        \posannotation{c2}{\small C2}
+        \posannotation{d2}{\small D2}
+        \posannotation{e2}{\small E2}
+        \posannotation{f2}{\small F2}
+        \posannotation{g2}{\small G2}
+        \posannotation{h2}{\small H2}
+        \posannotation{a3}{\small A3}
+        \posannotation{b3}{\small B3}
+        \posannotation{c3}{\small C3}
+        \posannotation{d3}{\small D3}
+        \posannotation{e3}{\small E3}
+        \posannotation{f3}{\small F3}
+        \posannotation{g3}{\small G3}
+        \posannotation{h3}{\small H3}
+        \posannotation{a4}{\small A4}
+        \posannotation{b4}{\small B4}
+        \posannotation{c4}{\small C4}
+        \posannotation{d4}{\small D4}
+        \posannotation{e4}{\small E4}
+        \posannotation{f4}{\small F4}
+        \posannotation{g4}{\small G4}
+        \posannotation{h4}{\small H4}
+        \posannotation{a5}{\small A5}
+        \posannotation{b5}{\small B5}
+        \posannotation{c5}{\small C5}
+        \posannotation{d5}{\small D5}
+        \posannotation{e5}{\small E5}
+        \posannotation{f5}{\small F5}
+        \posannotation{g5}{\small G5}
+        \posannotation{h5}{\small H5}
+        \posannotation{a6}{\small A6}
+        \posannotation{b6}{\small B6}
+        \posannotation{c6}{\small C6}
+        \posannotation{d6}{\small D6}
+        \posannotation{e6}{\small E6}
+        \posannotation{f6}{\small F6}
+        \posannotation{g6}{\small G6}
+        \posannotation{h6}{\small H6}
+        \posannotation{a7}{\small A7}
+        \posannotation{b7}{\small B7}
+        \posannotation{c7}{\small C7}
+        \posannotation{d7}{\small D7}
+        \posannotation{e7}{\small E7}
+        \posannotation{f7}{\small F7}
+        \posannotation{g7}{\small G7}
+        \posannotation{h7}{\small H7}
+        \posannotation{a8}{\small A8}
+        \posannotation{b8}{\small B8}
+        \posannotation{c8}{\small C8}
+        \posannotation{d8}{\small D8}
+        \posannotation{e8}{\small E8}
+        \posannotation{f8}{\small F8}
+        \posannotation{g8}{\small G8}
+        \posannotation{h8}{\small H8}
+      \end{othelloboard}
+    }
+    \caption{La board etichettata.}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{0.45\textwidth}
+    \centering
+    \scalebox{0.7}{
+      \begin{othelloboard}{1}
+        \dotmarkings
+        \othelloarrayfirstrow   {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarraysecondrow  {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarraythirdrow   {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarrayfourthrow  {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarrayfifthrow   {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarraysixthrow   {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarrayseventhrow {0}{0}{0}{0}{0}{0}{0}{0}
+        \othelloarrayeighthrow  {0}{0}{0}{0}{0}{0}{0}{0}
+        %
+        \posannotation{a1}{\small A8}
+        \posannotation{b1}{\small A7}
+        \posannotation{c1}{\small A6}
+        \posannotation{d1}{\small A5}
+        \posannotation{e1}{\small A4}
+        \posannotation{f1}{\small A3}
+        \posannotation{g1}{\small A2}
+        \posannotation{h1}{\small A1}
+        \posannotation{a2}{\small B8}
+        \posannotation{b2}{\small B7}
+        \posannotation{c2}{\small B6}
+        \posannotation{d2}{\small B5}
+        \posannotation{e2}{\small B4}
+        \posannotation{f2}{\small B3}
+        \posannotation{g2}{\small B2}
+        \posannotation{h2}{\small B1}
+        \posannotation{a3}{\small C8}
+        \posannotation{b3}{\small C7}
+        \posannotation{c3}{\small C6}
+        \posannotation{d3}{\small C5}
+        \posannotation{e3}{\small C4}
+        \posannotation{f3}{\small C3}
+        \posannotation{g3}{\small C2}
+        \posannotation{h3}{\small C1}
+        \posannotation{a4}{\small D8}
+        \posannotation{b4}{\small D7}
+        \posannotation{c4}{\small D6}
+        \posannotation{d4}{\small D5}
+        \posannotation{e4}{\small D4}
+        \posannotation{f4}{\small D3}
+        \posannotation{g4}{\small D2}
+        \posannotation{h4}{\small D1}
+        \posannotation{a5}{\small E8}
+        \posannotation{b5}{\small E7}
+        \posannotation{c5}{\small E6}
+        \posannotation{d5}{\small E5}
+        \posannotation{e5}{\small E4}
+        \posannotation{f5}{\small E3}
+        \posannotation{g5}{\small E2}
+        \posannotation{h5}{\small E1}
+        \posannotation{a6}{\small F8}
+        \posannotation{b6}{\small F7}
+        \posannotation{c6}{\small F6}
+        \posannotation{d6}{\small F5}
+        \posannotation{e6}{\small F4}
+        \posannotation{f6}{\small F3}
+        \posannotation{g6}{\small F2}
+        \posannotation{h6}{\small F1}
+        \posannotation{a7}{\small G8}
+        \posannotation{b7}{\small G7}
+        \posannotation{c7}{\small G6}
+        \posannotation{d7}{\small G5}
+        \posannotation{e7}{\small G4}
+        \posannotation{f7}{\small G3}
+        \posannotation{g7}{\small G2}
+        \posannotation{h7}{\small G1}
+        \posannotation{a8}{\small H8}
+        \posannotation{b8}{\small H7}
+        \posannotation{c8}{\small H6}
+        \posannotation{d8}{\small H5}
+        \posannotation{e8}{\small H4}
+        \posannotation{f8}{\small H3}
+        \posannotation{g8}{\small H2}
+        \posannotation{h8}{\small H1}
+      \end{othelloboard}
+    }
+    \caption{Ruotata di $90^\circ$ in senso orario.}
+  \end{subfigure}
+  \caption{La board etichettata con i nomi delle proprie celle (a), e la medesima ruotata di
+    $90^\circ$ in senso orario (b): ogni cella di (b) porta il nome della cella da cui
+    proviene il suo contenuto.}
+  \label{fig:rotazione90}
+\end{figure}
+
+\subsection{Gli otto elementi e le loro inverse}
+
+Le otto trasformazioni formano il \textbf{gruppo diedrale di ordine 8}, $\bm{D_4}$, il gruppo
+completo delle simmetrie del quadrato. La tabella~\ref{tab:d4-elementi} li elenca nell'ordine
+fisso degli \emph{slot} usato dal codice, con l'elemento algebrico corrispondente, la geometria,
+l'inversa e l'ordine dell'elemento (il numero di composizioni con sé stesso che lo riportano
+all'identità).
+
+\begin{table}[h]
+\centering
+\caption{Gli otto elementi di $D_4$: l'ordine degli slot del codice, la geometria, l'inversa e l'ordine.}
+\label{tab:d4-elementi}
+\begin{tabular}{cllllc}
+\hline
+\textbf{Slot} & \textbf{Nome nel codice} & \textbf{Elemento} & \textbf{Geometria} & \textbf{Inversa} & \textbf{Ordine} \\ \hline
+0 & \texttt{ro000} & $e$      & Identità                              & $e$    & 1 \\
+1 & \texttt{ro090} & $r$      & Rotazione di $90^\circ$ in senso orario  & $r^3$  & 4 \\
+2 & \texttt{ro180} & $r^2$    & Rotazione di $180^\circ$               & $r^2$  & 2 \\
+3 & \texttt{ro270} & $r^3$    & Rotazione di $270^\circ$ in senso orario & $r$    & 4 \\
+4 & \texttt{fvert} & $sr^2$   & Specchiatura sull'asse verticale mediano  & $sr^2$ & 2 \\
+5 & \texttt{fh1a8} & $sr$     & Specchiatura sulla diagonale H1--A8      & $sr$   & 2 \\
+6 & \texttt{fhori} & $s$      & Specchiatura sull'asse orizzontale mediano & $s$    & 2 \\
+7 & \texttt{fa1h8} & $sr^3$   & Specchiatura sulla diagonale A1--H8      & $sr^3$ & 2 \\ \hline
+\end{tabular}
+\end{table}
+
+Gli elementi di ordine 2 sono \emph{involuzioni}: auto-inversi, semplificano la mappatura tra
+istanze simmetriche. Le otto trasformazioni sono otto funzioni del modulo \texttt{reversi.board} —
+\texttt{bitboard\_ro000} fino a \texttt{bitboard\_fa1h8} — ciascuna duale scalare/vettorizzata
+come le altre funzioni del capitolo. Le funzioni \texttt{bitboard\_transformations} e
+\texttt{bitboard\_anti\_transformations} applicano in un solo colpo tutte e otto le
+trasformazioni (rispettivamente le inverse) alla bitboard data: una \texttt{Bitboard} scalare
+restituisce un array di 8 bitboard, e un array di forma $S$ un array di forma $S + (8,)$ — le
+otto istanze simmetriche di un intero batch, calcolate in parallelo. Le stesse otto trasformazioni
+hanno controparti a livello \texttt{Position} — \texttt{position\_ro090} e le altre, più
+\texttt{position\_transformations} e \texttt{position\_anti\_transformations} — che agiscono
+sulle due bitboard della posizione.
+
+\subsection{Sottogruppi e reticolo di inclusione}
+
+In totale esistono \textbf{10 sottogruppi} di $D_4$, distribuiti per ordine come in
+tabella~\ref{tab:d4-sottogruppi}: l'identità; i cinque sottogruppi di ordine 2 (la rotazione di
+$180^\circ$ e le quattro riflessioni, una per asse); i tre di ordine 4 (il sottogruppo ciclico
+delle rotazioni $C_4 = \{e, r, r^2, r^3\}$ e i due gruppi di Klein
+$V_{4(m)} = \{e, r^2, s, sr^2\}$ e $V_{4(d)} = \{e, r^2, sr, sr^3\}$, il primo generato dalle
+riflessioni assiali, il secondo da quelle diagonali); e il gruppo stesso.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lcl}
+\toprule
+\textbf{Ordine} & \textbf{Quantità} & \textbf{Descrizione} \\
+\midrule
+1 & 1 & Sottogruppo banale (identità) \\
+2 & 5 & Le quattro riflessioni e la rotazione di $180^\circ$ \\
+4 & 3 & Il sottogruppo rotazionale e i due gruppi di Klein \\
+8 & 1 & Il gruppo totale $D_4$ \\
+\midrule
+\textbf{Totale} & \textbf{10} & \\
+\bottomrule
+\end{tabular}
+\caption{La distribuzione dei sottogruppi di $D_4$.}
+\label{tab:d4-sottogruppi}
+\end{table}
+
+Il \textbf{reticolo dei sottogruppi} (il diagramma di Hasse, figura~\ref{fig:reticolo-d4})
+rappresenta visivamente queste inclusioni: ogni segmento che congiunge un nodo inferiore $A$ a un
+nodo superiore $B$ indica che $A \subset B$, e vengono tracciate solo le inclusioni minimali
+(la relazione è transitiva). I livelli seguono l'ordine dei sottogruppi, come impone il
+\textit{teorema di Lagrange}: il gruppo totale in cima, i tre sottogruppi massimali di ordine 4
+a metà, i cinque ``mattoni'' di ordine 2, l'identità in base.
+
+\begin{itemize}
+    \item tutti i sottogruppi di ordine 4 sono \textbf{normali} in $D_4$ (hanno indice 2);
+    \item il fatto che $C_4$ e i gruppi di $V_4$ stiano su rami distinti dice che una
+    riflessione non può mai essere generata da rotazioni;
+    \item il sottogruppo $\{e, r^2\}$ è l'unico del livello 2 connesso a \textbf{tutti} e tre i
+    sottogruppi di ordine 4:
+    \[
+    \{e, r^2\} = C_4 \cap V_{4(m)} \cap V_{4(d)}
+    \]
+    perché la rotazione di $180^\circ$ commuta con tutti gli elementi del gruppo (è nel
+    \textbf{centro} di $D_4$): è la simmetria comune a rotazioni e riflessioni.
+\end{itemize}
+
+\begin{figure}[h!]
+    \centering
+
+    \begin{tikzpicture}[node distance=2.5cm, every node/.style={fill=white, inner sep=2pt}]
+
+        % --- LIVELLO 4: Ordine 8 ---
+        \node (D4) at (0,6) {$D_4$};
+
+        % --- LIVELLO 3: Ordine 4 ---
+        \node (C4) at (-4.5,4) {$C_4 = \{e, r, r^2, r^3\}$};
+        \node (V4m) at (0,4) {$V_{4(m)} = \{e, r^2, s, sr^2\}$};
+        \node (V4d) at (4.5,4) {$V_{4(d)} = \{e, r^2, sr, sr^3\}$};
+
+        % --- LIVELLO 2: Ordine 2 ---
+        \node (S180) at (0,2) {$\{e, r^2\}$};
+        \node (Sh) at (-6,2) {$\{e, s\}$};
+        \node (Sv) at (-3,2) {$\{e, sr^2\}$};
+        \node (Sd1) at (3,2) {$\{e, sr\}$};
+        \node (Sd2) at (6,2) {$\{e, sr^3\}$};
+
+        % --- LIVELLO 1: Ordine 1 ---
+        \node (e) at (0,0) {$\{e\}$};
+
+        % --- CONNESSIONI ---
+        \draw (D4) -- (C4); \draw (D4) -- (V4m); \draw (D4) -- (V4d);
+        \draw (C4) -- (S180);
+        \draw (V4m) -- (S180); \draw (V4m) -- (Sh); \draw (V4m) -- (Sv);
+        \draw (V4d) -- (S180); \draw (V4d) -- (Sd1); \draw (V4d) -- (Sd2);
+        \draw (S180) -- (e); \draw (Sh) -- (e); \draw (Sv) -- (e); \draw (Sd1) -- (e); \draw (Sd2) -- (e);
+
+    \end{tikzpicture}
+
+    \caption{Il reticolo dei sottogruppi del gruppo diedrale $D_4$.}
+    \label{fig:reticolo-d4}
+\end{figure}
+
+\subsection{La tabella di Cayley}
+
+La tabella di Cayley (tabella~\ref{tab:cayley-d4}) mostra il prodotto $G \cdot H$ di due
+elementi, con $G$ in riga e $H$ in colonna. La convenzione è quella della composizione di
+funzioni: $G \cdot H = G \circ H$ significa applicare prima $H$ e poi $G$ — la stessa
+convenzione usata dal codice per le composizioni di trasformazioni. La tabella non è simmetrica
+rispetto alla diagonale principale: $D_4$ non è abeliano.
+
+\begin{table}[h]
+\centering
+\renewcommand{\arraystretch}{1.8}
+\setlength{\tabcolsep}{10pt}
+\begin{tabular}{c|cccc|cccc}
+$\cdot$ & $e$ & $r$ & $r^2$ & $r^3$ & $sr^2$ & $s$ & $sr$ & $sr^3$ \\ \hline
+$e$     & $e$ & $r$ & $r^2$ & $r^3$ & $sr^2$ & $s$ & $sr$ & $sr^3$ \\
+$r$     & $r$ & $r^2$ & $r^3$ & $e$   & $sr$ & $sr^3$ & $s$ & $sr^2$ \\
+$r^2$   & $r^2$ & $r^3$ & $e$   & $r$   & $s$ & $sr^2$ & $sr^3$ & $sr$ \\
+$r^3$   & $r^3$ & $e$   & $r$   & $r^2$ & $sr^3$ & $sr$ & $sr^2$ & $s$ \\ \hline
+$sr^2$   & $sr^2$ & $sr^3$ & $s$ & $sr$ & $e$   & $r^2$ & $r^3$ & $r$   \\
+$s$   & $s$ & $sr$ & $sr^2$ & $sr^3$ & $r^2$ & $e$   & $r$   & $r^3$ \\
+$sr$   & $sr$ & $sr^2$ & $sr^3$ & $s$ & $r$   & $r^3$ & $e$   & $r^2$ \\
+$sr^3$   & $sr^3$ & $s$ & $sr$ & $sr^2$ & $r^3$ & $r$   & $r^2$ & $e$   \\
+\end{tabular}
+  \caption{La tabella di Cayley di $D_4$, con l'evidenza delle classi di equivalenza.}
+  \label{tab:cayley-d4}
+\end{table}
+
+\subsection{Generatori e relazioni}
+
+Invece di considerare le otto trasformazioni come elementi isolati, il gruppo si descrive
+in modo compatto attraverso i suoi \textbf{generatori}: due elementi fondamentali,
+
+\begin{itemize}
+    \item $r$: la rotazione di $90^\circ$ in senso orario (ordine 4, $r^4 = e$);
+    \item $s$: la specchiatura sull'asse orizzontale mediano (ordine 2, $s^2 = e$).
+\end{itemize}
+
+La struttura del gruppo è determinata dalla relazione di interazione tra i due generatori:
+\begin{equation}
+    rs = sr^{-1} \quad (\text{ovvero } rs = sr^3)
+\end{equation}
+che dice formalmente che il gruppo non è abeliano: una rotazione seguita da una specchiatura non
+è la stessa cosa di una specchiatura seguita dalla stessa rotazione.
+
+Grazie ai generatori, gli otto elementi si ripartiscono in due sottoinsiemi disgiunti: il
+sottogruppo ciclico delle rotazioni $R = \{e, r, r^2, r^3\}$, che preserva l'orientamento
+originario della board, e la classe laterale delle riflessioni
+$S = \{s, sr, sr^2, sr^3\}$: ogni riflessione ``composta'' si legge come il ribaltamento della
+board ($s$) seguito dalla rotazione che porta sull'asse di simmetria desiderato. La notazione
+$sr^k$ classifica così le quattro specchiature: $s$ è l'asse orizzontale, $sr$ la diagonale
+anti-principale H1--A8, $sr^2$ l'asse verticale, $sr^3$ la diagonale principale A1--H8. È
+proprio questa classificazione a permettere al software di raggiungere ogni simmetria della board
+componendo due sole funzioni atomiche — una rotazione e una specchiatura.
+
+\subsection{L'azione sulla griglia discreta}
+
+Due osservazioni distinguono l'azione di $D_4$ sulla board da quella sul quadrato continuo. La
+prima, incidentale: la configurazione iniziale è asimmetrica per colori (i quattro dischi
+centrali formano una ``X'' incrociata), e questo rompe alcune simmetrie — una rotazione di
+$90^\circ$ o una specchiatura assiale, ad esempio, scambia i colori dei dischi centrali.
+
+La seconda è sostanziale. Il gruppo agisce su un insieme di 64 elementi distinti, le celle della
+griglia discreta $8 \times 8$, e tale azione \textbf{non è libera}: lo spostamento di una cella
+determina univocamente il trascinamento delle altre 63. Nel modello continuo tutte le simmetrie
+ammettono punti fissi (gli assi e il centro); la discretizzazione introduce invece una netta
+distinzione tra i sottogruppi:
+
+\begin{itemize}
+    \item le \textbf{rotazioni} ($C_4$) non ammettono celle fisse: la dimensione $n = 8$ è pari,
+    e il centro di rotazione cade nell'intersezione di quattro celle, mai sopra una di esse;
+    \item le \textbf{specchiature assiali} ($s, sr^2$) non ammettono celle fisse: gli assi
+    passano \emph{tra} le righe, o \emph{tra} le colonne;
+    \item le \textbf{specchiature diagonali} ($sr, sr^3$) sono l'unica eccezione: ogni
+    diagonale interseca esattamente 8 celle che restano invariate — i punti fissi discreti.
+\end{itemize}
+
+Le diagonali agiscono così da ``ancore'' geometriche, e creano un'asimmetria fondamentale
+tra il comportamento dei pattern assiali e quelli diagonali. Sia $\mathcal{P}$ un pattern sulla
+board, e sia $G_{\mathcal{P}} = \{ \sigma \in D_4 \mid \sigma(\mathcal{P}) = \mathcal{P} \}$ il
+suo sottogruppo di simmetria: se $\mathcal{P}$ giace interamente su una diagonale (tutte le
+celle occupate sono punti fissi di $sr$), l'azione \emph{degenera}:
+\begin{equation}
+    sr(\mathcal{P}) \equiv e(\mathcal{P}) = \mathcal{P}
+\end{equation}
+e l'insieme delle trasformazioni efficaci si riduce a $\{e, r^2\}$, con $sr$ che agisce da
+operatore neutro \emph{sul contenuto} delle celle. Formalmente $D_4$ ammette 10 sottogruppi;
+l'interazione con la griglia $8 \times 8$ distingue fenomenologicamente il $V_{4(d)}$
+\emph{standard} (agisce su pattern fuori diagonale, ne genera 4 istanze distinte) dal
+$V_{4(d)}$ \emph{degenerato} (agisce su pattern diagonali, dove le riflessioni collassano
+nell'identità o nella rotazione di $180^\circ$).
+
+\subsection{L'implementazione: lo scambio a delta}
+
+Dal punto di vista dell'efficienza, le otto trasformazioni non sono implementate come rotazioni
+geometriche classiche (cicli sulle 64 celle), ma come sequenze di \emph{parallel bit
+manipulation}: ogni simmetria è un numero fisso di operazioni su una singola parola a 64 bit, in
+tempo costante $O(1)$, senza cicli e senza tabelle di ricerca. Prendiamo la specchiatura
+diagonale \texttt{fa1h8}, la cui implementazione scalare è:
+
+\begin{lstlisting}[language=python, caption={La specchiatura sulla diagonale a1--h8 (\texttt{\_numba\_fa1h8\_scalar\_impl}): lo scambio a delta in tre fasi a distanza dimezzata.}]
+k1 = Bitboard(0x5500550055005500)
+k2 = Bitboard(0x3333000033330000)
+k4 = Bitboard(0x0F0F0F0F00000000)
+t =      k4 & (s ^ (s << 28))
+s = s ^       (t ^ (t >> 28))
+t =      k2 & (s ^ (s << 14))
+s = s ^       (t ^ (t >> 14))
+t =      k1 & (s ^ (s << 7))
+s = s ^       (t ^ (t >> 7))
+\end{lstlisting}
+
+La sequenza è la classica trasposizione della matrice $8 \times 8$ espressa in operazioni su
+bit: in ogni fase lo XOR scambiato dalla maschera sposta simultaneamente \emph{tutte} le coppie
+di bit che sono immagine l'una dell'altra rispetto alla diagonale, e la distanza di scambio si
+dimezza ad ogni fase (28, 14, 7). Le specchiature \texttt{fh1a8} e \texttt{fvert} seguono lo stesso
+schema a dimezzamento (distanze 36/18/9 e 1/2/4); la \texttt{fhori} è invece un rovesciamento di
+riga in otto fasi a maschere di byte.
+
+Algebricamente il gruppo è generato da rotazioni e specchiature; nel software è più efficiente
+usare le quattro specchiature come primitive atomiche e \emph{derivare} le rotazioni dalla loro
+composizione, come fa il codice:
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+\textbf{Rotazione} & \textbf{Composizione} & \textbf{Ordine di applicazione} \\ \hline
+\texttt{ro090} & \texttt{fhori} $\circ$ \texttt{fh1a8} & prima la diagonale H1--A8, poi l'asse orizzontale \\
+\texttt{ro180} & \texttt{fh1a8} $\circ$ \texttt{fa1h8} & prima la diagonale A1--H8, poi la H1--A8 \\
+\texttt{ro270} & \texttt{fh1a8} $\circ$ \texttt{fhori} & prima l'asse orizzontale, poi la diagonale H1--A8 \\ \hline
+\end{tabular}
+\end{center}
+
+Come per il resto del capitolo, le implementazioni scalari sono dichiarate
+\texttt{inline='always'} (il codice macchina è incorporato in ogni sito di chiamata) e i kernel
+di batch girano in parallelo sul \texttt{prange}: il costo di ogni trasformazione resta una
+decina di operazioni su una parola, costante e indipendente dalla densità della board — è questo
+che mantiene economica la generazione delle istanze simmetriche dei pattern anche in profondità
+nell'albero di gioco.
