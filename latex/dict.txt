@@ -636,4 +636,8 @@ fff
 fffc
 corb
 corc
+flip
+flippati
 hanoi
+Kogge
+Stone

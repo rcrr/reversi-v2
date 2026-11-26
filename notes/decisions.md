@@ -851,3 +851,22 @@ D-697 | 2026-11-26 | The board chapter rewrite, first landing. The new `reversi_
          existing \S9.2 / \S9.2.1 prose already states (the value range, the column types, the extraction query form
          stay in the original text). `main.tex` includes both chapters; `dict.txt` gained the six words the new prose
          needed. Verified: forced builds of chapters 140 and 042 clean, the full book build clean, `make spell` green.
+
+D-698 | 2026-11-26 | The board chapter gained its game-mechanics section: \S3 "La meccanica del gioco" of
+         `reversi_040_board.tex`, with the subsection \S3.1 "Il core Kogge-Stone". The section explains the two rule
+         notions (the legal move — the empty square that brackets a contiguous run of opponent discs against one of the
+         mover's discs in at least one of the eight directions — and the flip; the pass when no legal move exists), the
+         three public functions (`position_legal_moves`, `position_flips`, `position_make_move`, with the pass /
+         illegal-move / no-legality-check contract), the dual scalar / vectorized API (one function per form, the
+         arbitrary-shape `PositionArray` batches, the public Python validation boundary over the compiled parallel
+         kernel, the 1-D strided-view fast path and the N-D flatten / reshape), and the numba JIT discipline (`@nb.njit`
+         first-call compilation, the `cache=True` on-disk compiled form, the `inline='always'` per-lane primitives
+         shared by the batch kernels, the scalar path and the downstream modules). The Kogge-Stone subsection explains
+         the fixed doubling scan (the 1 / 2 / 4 cell steps, the total reach of 7 — the maximum run on the 8x8 board —
+         the propagator integrity invariant), the border masks that stop the flat 64-bit shift from wrapping across
+         rows, and the flips variant (the roles permuted: the single-bit move as generator, the mover as the blocker,
+         the per-direction accumulation). All statements are anchored to the `board.py` source (`_kogge_stone_lms`,
+         `_kogge_stone_mm`, `legal_moves_of`, `flips_of_move`, the vectorized kernels, the three public functions).
+         `dict.txt` gained four words (`flip`, `flippati`, `Kogge`, `Stone`); four English words were rephrased out of
+         the prose (`strided`, `dispatch`, `sandwich` x2). Verified: forced chapter 040 build clean, full book build
+         clean, `make spell` green.

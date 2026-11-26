@@ -246,3 +246,88 @@ celle — la mossa consiste nel riempire la cella con un disco — e sopra di es
 \texttt{MOVE\_PA} (64) per il pass, un'azione ben definita dalle regole del gioco; \texttt{MOVE\_NA} (65) per
 "not available", uno stato di flag del programma; \texttt{MOVE\_UN} (66) per "unknown", usato ad esempio quando è
 ignota la mossa genitore di una data posizione. Le tre costanti nominate sono la fonte unica di questi valori.
+
+\section{La meccanica del gioco}
+
+Le regole del gioco si riducono a due nozioni: la mossa legale e il \emph{flip}. Una mossa è legale quando,
+ponendo un disco del \texttt{mover} su una cella vuota, si \emph{chiude} — in almeno una delle otto
+direzioni — una sequenza contigua di uno o più dischi dell'\texttt{opponent} tra il disco nuovo e un disco del
+\texttt{mover} stesso: i dischi della sequenza cambiano colore, e questa è l'azione di \emph{flip} della mossa.
+Una mossa che non chiude alcuna sequenza in nessuna direzione è illegale. Se il giocatore che deve muovere
+non ha mosse legali, \emph{passa}: la sua volta torna all'avversario e la board resta invariata.
+
+Il modulo \texttt{reversi.board} offre tre funzioni pubbliche per questa meccanica, una per nozione.
+\texttt{position\_legal\_moves(p)} restituisce l'insieme delle mosse legali della posizione \texttt{p}, come
+\texttt{Bitboard} con un bit per ogni cella legale. \texttt{position\_flips(p, move)} restituisce la coppia
+(insieme dei dischi flippati, posizione aggiornata): con \texttt{move} = 0 (il pass) i giocatori sono scambiati
+e l'insieme di flip è vuoto; con una mossa illegale la posizione aggiornata è \texttt{None} nel caso scalare.
+\texttt{position\_make\_move(p, move)} esegue la mossa — un codice cella 0..63 oppure 64
+(\texttt{MOVE\_PA}) — e restituisce la posizione aggiornata, con la stessa semantica: il pass scambia i
+giocatori, la mossa illegale restituisce \texttt{None}. Le funzioni non verificano la legalità: il contratto è
+che chi le chiama passi mosse legali o il pass.
+
+Le tre funzioni sono \emph{duali}: una sola funzione serve sia la forma scalare che quella vettorizzata. Con un
+\texttt{Position} scalare restituiscono il risultato scalare; con un \texttt{PositionArray} (un array NumPy di
+posizioni, di qualsiasi forma) restituiscono array di risultati della stessa forma — un intero batch di
+posizioni in una sola chiamata. La porta d'ingresso pubblica resta in Python ordinario (la validazione dei tipi
+e la selezione tra le due forme); il lavoro vettorizzato corre in un kernel compilato il cui ciclo batch è
+distribuito in parallelo sui thread delle CPU disponibili. Per gli array unidimensionali i campi
+\texttt{mover}/\texttt{opponent} passano al kernel direttamente, come viste a passo, senza copie di
+appiattimento; solo le forme multidimensionali vengono appiattite per il kernel e poi rimodellate.
+
+I kernel sono scritti in Python ma compilati in codice macchina da \emph{numba}: il decoratore
+\texttt{@nb.njit} compila la funzione alla prima chiamata e la forma compilata viene memorizzata su disco
+(\texttt{cache=True}), in modo che i processi successivi la carichino senza ricompilare. I primitive per-lane —
+\texttt{legal\_moves\_of}, \texttt{flips\_of\_move} e i due core Kogge-Stone che li implementano — sono
+dichiarati \texttt{inline='always'}: il compilatore incorpora il loro codice macchina in ogni sito di
+chiamata, così il kernel di batch, il percorso scalare e i moduli a valle (il solver di fine partita, ad
+esempio) eseguono la medesima fonte singola, senza alcun sovraccarico di chiamata di funzione.
+
+\subsection{Il core Kogge-Stone}
+
+Il nucleo computazionale di \texttt{position\_legal\_moves} e \texttt{position\_flips} è lo stesso schema di
+bit-manipolazione, l'algoritmo \emph{Kogge-Stone}, applicato alle otto direzioni della board. Il problema che
+risolve: per ogni direzione, trovare tutte le celle raggiungibili \emph{scivolando} un disco del
+\texttt{mover} attraverso una sequenza contigua di dischi dell'avversario — senza mai saltare una cella
+occupata e senza mai oltrepassare un disco proprio.
+
+Il modo ingenuo percorrerebbe la board cella per cella, in ogni direzione, con ramificazioni dipendenti dai
+dati. Kogge-Stone sostituisce il percorso con una sequenza \emph{fissa} di operazioni su parole intere: ad ogni
+passo l'insieme delle celle raggiunte viene traslato della lunghezza del passo e intersecato con l'insieme
+delle celle da cui la sequenza di dischi avversari è ancora intatta; la lunghezza del passo si
+\emph{raddoppia} ad ogni iterazione (1, 2, 4 celle). Dopo i tre passi — $1 + 2 + 4 = 7$, la lunghezza massima
+di una sequenza su una board $8 \times 8$ — l'insieme raggiunto è esattamente la frontiera di ogni raggio:
+ogni cella della board è processata in parallelo, in una sola operazione di bit, per ogni passo. Nessun ciclo
+sulle celle, nessuna ramificazione.
+
+\begin{lstlisting}[language=python, caption={Il core della scansione Kogge-Stone per le mosse legali (\texttt{\_kogge\_stone\_lms}): i tre passi a raddoppio, per una direzione.}]
+g = generator                    # i dischi del mover
+p = propagator & _mask_l[d]      # i dischi avversari, mascherati sul bordo
+
+g |= p & (g << _slide_1[d])      # passo 1: la frontiera avanza di 1 cella,
+p &= p << _slide_1[d]            #        se il percorso e' tutto avversario
+g |= p & (g << _slide_2[d])      # passo 2: e di altre 2
+p &= p << _slide_2[d]
+g |= p & (g << _slide_4[d])      # passo 3: e di altre 4 -> portata totale 7
+
+# la mossa legale e' la cella vuota immediatamente oltre la frontiera:
+g_final = blocker & _mask_l[d] & ((g & ~generator) << _slide_1[d])
+legal_result |= g_final
+\end{lstlisting}
+
+Alla fine dei tre passi, \texttt{g} contiene i dischi generatori e tutte le celle coperte dai raggi
+avversari su cui scorrono; la mossa legale è la cella \emph{immediatamente oltre} la frontiera del raggio,
+che deve essere vuota (\texttt{blocker}, le celle vuote) e non essere un disco generatore. I mascheramenti di
+bordo (\texttt{\_mask\_l}, \texttt{\_mask\_r}) rimuovono dalla propagazione le colonne di bordo dove lo
+spostamento piatto del registro a 64 bit farebbe \emph{avvolgere} la scansione da una riga all'altra: la
+bitboard non ha struttura di righe, e senza maschera un passo in orizzontale da fine riga continuerebbe a
+inizio della riga successiva. Le quattro assi (orizzontale, verticale, le due diagonali) vengono trattate
+ciascheduna nei suoi due versi, per un totale di otto direzioni.
+
+Per \texttt{position\_flips} lo stesso schema cambia soltanto i ruoli: il generatore è la singola mossa, il
+propagatore la bitboard dell'avversario, il blocco quella del \texttt{mover}. Quando la frontiera di una
+direzione si arresta adiacente a un disco proprio, l'intero insieme di quella direzione — la mossa più i
+dischi del raggio — è esattamente il materiale del flip; gli insiemi delle otto direzioni vengono
+accumulati, ed escluso il disco della mossa stessa. Il costo di tutte e due le geometrie è così una
+manciata di operazioni di bit per direzione, costante e indipendente dalla densità della board: è questo
+che rende economico sia il percorso scalare sia il kernel di batch.

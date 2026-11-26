@@ -559,3 +559,11 @@ Format rules: notes/log_rules.md (rigid — follow when editing this file).
   user's instruction) — was appended to the end of \S9.2.1 "La fonte: il database REGAB" of the corpus chapter, with a
   no-repetition check against the existing \S9.2 prose. `main.tex` includes both chapters, `dict.txt` gained six words.
   Verified: forced chapter builds (140, 042) clean, full book build clean, `make spell` green.
+- D-698: the board chapter gained \S3 "La meccanica del gioco" (+ \S3.1 "Il core Kogge-Stone") in
+  `reversi_040_board.tex`: the rule notions (legal move / flip / pass), the three public functions
+  (`position_legal_moves`, `position_flips`, `position_make_move` and their no-legality-check contract), the dual scalar
+  / vectorized API, the numba JIT discipline (njit + cache, the inline='always' per-lane primitives), and the
+  Kogge-Stone doubling scan (the 1 / 2 / 4 steps, the border masks, the flips variant) — every statement
+  source-anchored. `dict.txt` gained `flip`, `flippati`, `Kogge`, `Stone`; the English words `strided`, `dispatch` and
+  `sandwich` were rephrased out of the prose. Verified: forced 040 build clean, full build clean, spell green. The user
+  praised the section and gave the checkin.
