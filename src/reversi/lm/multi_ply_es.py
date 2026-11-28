@@ -73,7 +73,7 @@ from reversi.lm.client import make_evaluation_function_array
 from reversi.lm.model_weights import ModelWeights
 from reversi.lm.multi_ply_ef import _ef_leaf_value, prepare_multi_ply_plan
 
-__all__ = ['make_evaluation_function']
+__all__ = ['make_evaluation_function', 'make_evaluation_function_with_move']
 
 
 # The 10 D8 priority-cluster masks of the es move ordering (the same partition the endgame
@@ -122,7 +122,7 @@ _STATE_SIZE = _STATE_HEADER + _MAX_LEVEL * _SCRATCH_STRIDE
 
 
 @nb.njit(cache=True)
-def _es_eval(mover, opponent, level, wstate, state,
+def _es_eval(mover, opponent, level, wstate, state, cnt, capture_best, bm,
              w_dense, expanded_offsets, a1, b1,
              has_intercept,
              mob_masks, mob_sides,
@@ -143,10 +143,15 @@ def _es_eval(mover, opponent, level, wstate, state,
     and recurses with the zero-window propagation (the child window is the negated parent
     window) and the child move set threaded down; the cutoff fires at value >= beta.
 
+    Each visited node increments `cnt[0]`; when `capture_best` is true the root (level 1) also
+    records its argmax child square in `bm[0]` (the best move, -1 if the root has no legal
+    move) — both at zero extra node cost over the value-only form.
+
     Returns:
         The value of the position, from the mover's point of view (f64 internally; the f32
         leaf values are promoted, exactly as in `multi_ply_ef._ab_eval`).
     """
+    cnt[0] = cnt[0] + 1
     own = np.uint64(state[0])
     # The horizon: the compiled EF leaf (the stones only grow, so >= is the exact horizon test)
     # — the at/above-horizon double-pass terminal excepted (the exact WOF).
@@ -170,6 +175,7 @@ def _es_eval(mover, opponent, level, wstate, state,
         state[0] = int(opp)
         wstate[0], wstate[1] = -wstate[1], -wstate[0]
         value = _es_eval(opponent, mover, level + 1, wstate, state,
+                         cnt, capture_best, bm,
                          w_dense, expanded_offsets, a1, b1,
                          has_intercept,
                          mob_masks, mob_sides,
@@ -221,12 +227,14 @@ def _es_eval(mover, opponent, level, wstate, state,
     alpha = wstate[0]
     beta = wstate[1]
     best = alpha
+    best_sq = -1
     for i in range(n):
         sa, sb = wstate[0], wstate[1]
         state[0] = state[sqo + _RES_BASE + i]   # thread the child's move set down
         wstate[0], wstate[1] = -beta, -alpha
         value = _es_eval(np.uint64(state[sqo + _CM_BASE + i]),
                          np.uint64(state[sqo + _CO_BASE + i]), level + 1, wstate, state,
+                         cnt, capture_best, bm,
                          w_dense, expanded_offsets, a1, b1,
                          has_intercept,
                          mob_masks, mob_sides,
@@ -239,16 +247,21 @@ def _es_eval(mover, opponent, level, wstate, state,
         value = -value
         if value > best:
             best = value
+            best_sq = state[sqo + _SQ_BASE + i]
             # The node's alpha rises with the best child: the NEXT sibling's window is derived
             # from it (the zero-window tightening, the source of the pruning).
             alpha = value
             if value >= beta:
+                if capture_best and level == 1:
+                    bm[0] = best_sq
                 return best
+    if capture_best and level == 1:
+        bm[0] = best_sq
     return best
 
 
 @nb.njit(parallel=True, cache=True)
-def _search_prange(movers, opponents, out, window,
+def _search_prange(movers, opponents, out, best_moves, node_counts, capture_best, window,
                    w_dense, expanded_offsets, a1, b1,
                    has_intercept,
                    mob_masks, mob_sides,
@@ -260,8 +273,10 @@ def _search_prange(movers, opponents, out, window,
     """
     The batch es search over the lanes strictly above the horizon, as a single njit call: the
     lanes loop on numba's workqueue (`prange`), each lane the compiled `_es_eval` with the root
-    window [-R, +R] and the root move set threaded. The signature is the movers / opponents /
-    out arrays, the scalar root window, then the 19 unpacked plan parameters (D-662).
+    window [-R, +R] and the root move set threaded. Each lane gets its own 1-element node
+    counter and best-move slot (no cross-lane race in the parallel region); the signature is
+    the movers / opponents / out / best_moves / node_counts arrays, the capture_best flag, the
+    scalar root window, then the 19 unpacked plan parameters (D-662).
     """
     n = movers.shape[0]
     # The root level as a runtime int64 (not a literal): a literal 1 here made numba compile
@@ -275,7 +290,10 @@ def _search_prange(movers, opponents, out, window,
         # the threaded root move set in the header, the per-level ordering scratch zeroed.
         state = np.zeros(_STATE_SIZE, dtype=np.int64)
         state[0] = int(legal_moves_of(movers[i], opponents[i]))
+        cnt = np.zeros(1, dtype=np.int64)
+        bm = np.full(1, -1, dtype=np.int64)
         out[i] = _es_eval(movers[i], opponents[i], root_level, wstate, state,
+                          cnt, capture_best, bm,
                           w_dense, expanded_offsets, a1, b1,
                           has_intercept,
                           mob_masks, mob_sides,
@@ -284,10 +302,12 @@ def _search_prange(movers, opponents, out, window,
                           current_col, col_offsets,
                           num_planes_arr, pack_masks_3d, pack_shifts_3d,
                           horizon_stones)
+        node_counts[i] = cnt[0]
+        best_moves[i] = bm[0]
     return out
 
 
-def _search_pool(positions, mw, window,
+def _search_pool(positions, mw, window, capture_best,
                  w_dense, expanded_offsets, a1, b1,
                  has_intercept,
                  mob_masks, mob_sides,
@@ -296,20 +316,25 @@ def _search_pool(positions, mw, window,
                  current_col, col_offsets,
                  num_planes_arr, pack_masks_3d, pack_shifts_3d,
                  horizon_stones):
-    """The batch es search over the above-horizon lanes (one njit prange call)."""
+    """The batch es search over the above-horizon lanes (one njit prange call): returns the
+    values, the root best moves (-1 where unset), and the per-lane node counts."""
     n = positions.shape[0]
     out = np.empty(n, dtype=np.float32)
+    best_moves = np.full(n, -1, dtype=np.int64)
+    node_counts = np.zeros(n, dtype=np.int64)
     if n == 0:
-        return out
-    return _search_prange(positions['mover'], positions['opponent'], out, window,
-                          w_dense, expanded_offsets, a1, b1,
-                          has_intercept,
-                          mob_masks, mob_sides,
-                          n_squares_arr, bit_shifts_matrix, powers_3,
-                          n_groups_arr, group_size_arr, idx_sort_matrix,
-                          current_col, col_offsets,
-                          num_planes_arr, pack_masks_3d, pack_shifts_3d,
-                          horizon_stones)
+        return out, best_moves, node_counts
+    _search_prange(positions['mover'], positions['opponent'], out, best_moves, node_counts,
+                   capture_best, window,
+                   w_dense, expanded_offsets, a1, b1,
+                   has_intercept,
+                   mob_masks, mob_sides,
+                   n_squares_arr, bit_shifts_matrix, powers_3,
+                   n_groups_arr, group_size_arr, idx_sort_matrix,
+                   current_col, col_offsets,
+                   num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                   horizon_stones)
+    return out, best_moves, node_counts
 
 
 @validate_call(config=ConfigDict(arbitrary_types_allowed=True))
@@ -345,7 +370,48 @@ def make_evaluation_function(mw: ModelWeights) -> Callable[[PositionArray], npt.
             out[horizon] = client_ef(flat[horizon])
         above = ~horizon
         if above.any():
-            out[above] = _search_pool(flat[above], mw, window, *plan)
+            out[above], _, _ = _search_pool(flat[above], mw, window, False, *plan)
         return out.reshape(positions.shape)
+
+    return ef
+
+
+@validate_call(config=ConfigDict(arbitrary_types_allowed=True))
+def make_evaluation_function_with_move(
+        mw: ModelWeights,
+) -> Callable[[PositionArray], tuple]:
+    """
+    The multi-ply es evaluation-function factory WITH the root best move: the same search as
+    `make_evaluation_function` (bit-identical values, the same node count) but the returned
+    `ef` yields a `(values, best_moves)` pair. `best_moves` is the root's argmax child square
+    (the move the search itself picks as best), captured at zero extra node cost; it is -1
+    where the position sits at the horizon (the depth-0 client leaf, no search) or has no
+    legal move.
+    """
+    plan17 = prepare_multi_ply_plan(mw)
+    horizon_stones = np.int64(64 - mw.ec)
+    plan = (mw.w_dense,) + tuple(plan17) + (horizon_stones,)
+    window = int(np.ceil(64.0 / (1.0 - 2.0 * mw.logit_clipping))) + 1
+    client_ef = make_evaluation_function_array(mw)
+
+    @validate_call(config=ConfigDict(arbitrary_types_allowed=True))
+    def ef(positions: PositionArray) -> tuple:
+        ecs = 64 - bitboard_count(positions['mover'] | positions['opponent'])
+        if ecs.size and int(ecs.min()) < mw.ec:
+            bad = int(ecs.min())
+            raise ValueError(
+                f'every position empty count must be >= the model empty count '
+                f'{mw.ec} (the search horizon): found {bad}')
+        flat = positions.ravel()
+        ecs_flat = ecs.ravel()
+        out = np.empty(flat.shape, dtype=np.float32)
+        best = np.full(flat.shape, -1, dtype=np.int64)
+        horizon = ecs_flat == mw.ec
+        if horizon.any():
+            out[horizon] = client_ef(flat[horizon])
+        above = ~horizon
+        if above.any():
+            out[above], best[above], _ = _search_pool(flat[above], mw, window, True, *plan)
+        return out.reshape(positions.shape), best.reshape(positions.shape)
 
     return ef

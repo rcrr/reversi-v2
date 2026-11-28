@@ -52,6 +52,12 @@ cross-validated against the legacy C reference logs (node-by-node) and the indep
 game-value goldens (test_endgame_solver.py); the EF leaf is bit-exact vs the client's
 compute_indexes pipeline (test_multi_ply_ef.py). So every step of the chain — the leaf, the
 search contract, each strategy's navigation, and the ground truth — is verified.
+
+D-704 extends the chain with the es BEST MOVE: TestMultiPlyBestMove pins that the with-move
+evaluation function (the value, bit-identical to the value-only form, plus the root's argmax
+child) returns a best move IDENTICAL to the independent exact solver's (es_solve: the same es
+navigation, so the same tie-breaking) and that the move costs the search ZERO extra nodes (the
+with-move and value-only forms visit the identical node count).
 """
 
 import unittest
@@ -59,9 +65,11 @@ import unittest
 import numpy as np
 
 from reversi.board import make_position
-from reversi.endgame_solver import alphabeta_solve, make_game_position
+from reversi.endgame_solver import alphabeta_solve, es_solve, make_game_position
 from reversi.lm.model_weights import model_weights_read_file
 from reversi.lm.multi_ply import (DEFAULT_STRATEGY, STRATEGIES, make_evaluation_function)
+from reversi.lm.multi_ply_es import (_search_pool, make_evaluation_function_with_move,
+                                     prepare_multi_ply_plan)
 from test.reversi.fixtures import require_lm_fixture
 from test.reversi.lm.test_multi_ply_ef import SEED, _playout_to_ec
 
@@ -181,6 +189,98 @@ class TestMultiPlyStrategyEndgameAnchor(unittest.TestCase):
                 got = make_evaluation_function(self.mw0, name)(pos)
                 for g, row in zip(got, self.ROWS):
                     self.assertEqual(float(g), float(row[3]), f'{name} lane mismatch')
+
+
+def _es_plan_for(mw):
+    """Reconstruct the es search plan exactly as the factory does (for the direct
+    `_search_pool` node-count probe): the dense weights, the 17 prepared arrays, the horizon."""
+    plan17 = prepare_multi_ply_plan(mw)
+    horizon_stones = np.int64(64 - mw.ec)
+    return (mw.w_dense,) + tuple(plan17) + (horizon_stones,)
+
+
+def _es_window_for(mw):
+    """The wide root window (the EF value-range bound + 1), as the factory computes it."""
+    return int(np.ceil(64.0 / (1.0 - 2.0 * mw.logit_clipping))) + 1
+
+
+class TestMultiPlyBestMove(unittest.TestCase):
+    """
+    The multi-ply es BEST MOVE (D-704): the with-move evaluation function yields, alongside the
+    (bit-identical) value, the root's argmax child — the move the search itself picks as best,
+    captured at zero extra node cost. Pinned over the SAME generic ec4 anchor set as the value
+    anchor, at the ec0 horizon (the terminal depth, where the es multi-ply EF IS the exact
+    endgame solver):
+
+    1. CORRECTNESS: the with-move ef's value is the exact endgame integer (the same anchor as
+       the value-only form) AND its best move is IDENTICAL to the independent exact solver's
+       (es_solve). Both run the SAME es navigation from the same root, so they order and break
+       ties the same way and return the same move; at the terminal depth the ef's value is the
+       exact value, so the agreement is a true cross-check against the independent engine.
+
+    2. ZERO COST: the with-move ef and the value-only ef visit the EXACT same number of nodes
+       (and return the same values) over the same positions — the best move is a by-product of
+       the search, not an extra evaluation.
+    """
+
+    # The SAME 15 generic ec4 CMS positions (batch 4) as TestMultiPlyStrategyEndgameAnchor:
+    # 8 negative + 7 positive, the value spread -52..+36.
+    ROWS = (
+        (225193278861520960, -225193278863634657, 0, -52),
+        (9099705752508544, -225272487866333313, 0, -44),
+        (2254184227026952, -2254184243804239, 0, -40),
+        (35843303160216576, -107900897214921921, 0, -38),
+        (-7179663585553416192, 2522871202108145663, 0, -34),
+        (1063975843258318848, -1136877866521346049, 0, -32),
+        (4348432994023733884, -8969126211714251517, 0, -30),
+        (2307050506726940768, -6927743724409086065, 0, -28),
+        (-63288202639637889, 63147465151281152, 0, 58),
+        (-72944994771255425, 324442173194368, 0, 46),
+        (-9151687194643544177, 8935513313018132576, 0, 44),
+        (1139145856919536671, -3445129603621586112, 0, 42),
+        (-36170474246533120, 36170474238144380, 1, 40),
+        (3602893112585205631, 5260190954071541888, 0, 38),
+        (-8086791878459465478, 5780948869245640196, 0, 36),
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mw0 = model_weights_read_file(require_lm_fixture('rlm_fixture_simple_ec0'))
+        cls.movers = np.array([r[0] for r in cls.ROWS], dtype=np.int64).astype(np.uint64)
+        cls.opps = np.array([r[1] for r in cls.ROWS], dtype=np.int64).astype(np.uint64)
+        cls.players = np.array([r[2] for r in cls.ROWS], dtype=np.uint8)
+        cls.pos = make_position(cls.movers, cls.opps)
+        cls.gps = make_game_position(cls.movers, cls.opps, cls.players)
+        cls.ref = es_solve(cls.gps)
+        cls.values, cls.best_moves = make_evaluation_function_with_move(cls.mw0)(cls.pos)
+
+    def test_with_move_values_match_the_exact_integer(self):
+        """The with-move ef's values are the exact endgame integers (the same anchor as the
+        value-only form, and identical to the independent es_solve): adding the move changed
+        nothing about the value."""
+        for i, (g, row) in enumerate(zip(self.values, self.ROWS)):
+            with self.subTest(lane=i):
+                self.assertEqual(float(g), float(row[3]))
+                self.assertEqual(float(g), float(self.ref.game_values[i]))
+
+    def test_best_move_is_identical_to_the_exact_solver(self):
+        """The with-move ef's best move is IDENTICAL to the independent exact solver's
+        (es_solve): same es navigation, same tie-breaking, at the terminal depth."""
+        for i in range(len(self.ROWS)):
+            with self.subTest(lane=i):
+                self.assertEqual(int(self.best_moves[i]), int(self.ref.best_moves[i]))
+
+    def test_with_move_is_zero_node_cost(self):
+        """The with-move ef and the value-only ef visit the EXACT same nodes (and return the
+        same values and the same best move): the move is a zero-node-cost by-product."""
+        plan = _es_plan_for(self.mw0)
+        window = _es_window_for(self.mw0)
+        flat = self.pos.ravel()
+        vo, _, n_vo = _search_pool(flat, self.mw0, window, False, *plan)
+        wm, bm, n_wm = _search_pool(flat, self.mw0, window, True, *plan)
+        np.testing.assert_array_equal(vo, wm)
+        np.testing.assert_array_equal(n_vo, n_wm)
+        np.testing.assert_array_equal(bm, self.best_moves)
 
 
 if __name__ == '__main__':

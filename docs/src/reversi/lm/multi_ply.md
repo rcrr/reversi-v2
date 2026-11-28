@@ -4,13 +4,19 @@ The unified multi-ply evaluation-function factory: the three search strategies o
 strategy (the exact-solver navigation, the fastest); `make_evaluation_function(mw, strategy)`
 selects 'alphabeta' (the fixed group-order alpha-beta) or 'minimax' (the full-width
 reference). All three are the exact same minimax and return bit-identical f32 values.
+`make_evaluation_function_with_move(mw, strategy)` is the es with-move twin: it yields
+`(values, best_moves)`, the values bit-identical to the value-only form, plus the root's best
+move (the argmax child) at zero extra node cost. The module is also a command-line tool
+(`python -m reversi.lm.multi_ply`).
 
 ## API
 
 | name | contract |
 |---|---|
 | `make_evaluation_function(mw: ModelWeights, strategy: str = 'es') -> Callable[[PositionArray], NDArray[f32]]` | the unified factory — dispatches to the per-strategy factory (`multi_ply_es` / `multi_ply_ef` / `multi_ply_minimax`); the default strategy is 'es'; an unknown strategy name raises a `ValueError` naming the valid choices; the returned `ef` is strict-array (the client array-EF contract) and inherits the strategy's search contract (the A < B horizon `ValueError`, the A == B client-EF delegation) |
+| `make_evaluation_function_with_move(mw: ModelWeights, strategy: str = 'es') -> Callable[[PositionArray], tuple]` | the es with-move factory — yields `(values, best_moves)`: the values bit-identical to `make_evaluation_function`, plus the root's argmax child (the best move) captured at zero extra node cost; only `'es'` supports it (the pruned twins' root is not fully visited), so `'alphabeta'` / `'minimax'` raise a `ValueError` naming the available strategies |
 | `STRATEGIES` | the strategy name -> per-strategy factory map: `'es'`, `'alphabeta'`, `'minimax'` |
+| `STRATEGIES_WITH_MOVE` | the strategy name -> per-strategy WITH-MOVE factory map: `'es'` only |
 | `DEFAULT_STRATEGY` | the default strategy name: `'es'` |
 
 ## Architecture
@@ -38,6 +44,10 @@ collision-free playout set):
 - Each strategy's output is float32 of the batch shape, within the EF output range, and
   deterministic (two calls, the same f32 bits).
 - An unknown strategy name raises a `ValueError`.
+- The es with-move form (D-704) returns values bit-identical to the value-only form and the
+  same node count (the best move is a zero-cost by-product); at the ec0 horizon (the terminal
+  depth) its value is the exact endgame integer and its best move is identical to the
+  independent `es_solve`.
 
 ## Conventions
 
@@ -52,3 +62,23 @@ collision-free playout set):
 - Producers/consumers: the three strategy modules (`multi_ply_es`, `multi_ply_ef`,
   `multi_ply_minimax`); the consumer is any code that wants the multi-ply EF with a selectable
   search strategy (the LM pipeline, the probes).
+
+## Command line
+
+`python -m reversi.lm.multi_ply` runs a multi-ply evaluation (or inspects a model) from the
+command line:
+
+    python -m reversi.lm.multi_ply -d <model.dat> -g <64-char position> [-s es|alphabeta|minimax]
+    python -m reversi.lm.multi_ply -d <model.dat> -i
+
+- `-d <.dat>` — the model file (required); the horizon B is the model's `ec`, so choosing the
+  model sets the search depth (A − B, where A is the position's empty count).
+- `-g <position>` — the 65-character position string (64 board chars + the player-to-move char);
+  required for a run.
+- `-s {es,alphabeta,minimax}` — the strategy (default `es`; the best move is the `es` one).
+- `-i` — print the model's registration plate (the targa: name, `ec`, weight count, feature set,
+  optimisation + validation summary, config fingerprint) straight from the self-describing `.dat`.
+
+With `-i` and no `-g` the targa is printed and the program exits cleanly (inspect a model without
+a run). A run prints the position, the context (model, A, B, depth), the value, and the best
+move.

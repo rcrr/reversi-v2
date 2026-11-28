@@ -611,6 +611,20 @@ Format rules: notes/log_rules.md (rigid — follow when editing this file).
   components UNPACKED as individual parameters (like the always-working `ef` twin) and the es root level as a runtime
   `np.int64(1)`. Verified: five fresh-process runs of `test_multi_ply_strategies` — cold ~29 s, warm ~3.4 s, no
   segfault, 8/8 (bit-identity + ec0 anchors intact); `_es_eval` now a single `.nbc` part.
+- D-704: the multi-ply es evaluation function gains the ROOT BEST MOVE at zero extra node cost, and the `multi_ply`
+  dispatcher becomes a command-line tool. The es kernel (`multi_ply_es._es_eval`) threads a per-lane node counter
+  (incremented per node) and a best-move slot: the root's wide window prunes nothing, so every root child is already
+  fully searched and the best move is just the argmax child square, captured in the existing root loop (the
+  `capture_best` flag is off for the value-only form). The dispatcher adds `make_evaluation_function_with_move` (the es
+  with-move twin: `(values, best_moves)`, values bit-identical) beside the untouched value-only factory. The CLI
+  (`python -m reversi.lm.multi_ply -d <.dat> [-g <position>] [-s es] [-i]`) runs the evaluation (position, A / B /
+  depth, value, best move) or, with `-i` and no `-g`, prints the model's self-describing targa and exits cleanly.
+  Verified: the new `TestMultiPlyBestMove` (3 tests) pins, over the 15 generic ec4 anchors at the ec0 horizon (the
+  terminal depth, where the es multi-ply EF IS the exact solver), that the with-move value is the exact integer (==
+  `es_solve`) and the best move is IDENTICAL to `es_solve`'s (same es navigation / tie-breaking), and that the with-move
+  and value-only forms visit the EXACT same node count; the 8 existing strategy tests stay green (no value regression);
+  the CLI exercised end-to-end (a d4 run → value -52 / best move F3; `-i` alone → targa, exit 0; `-d` alone → clean
+  `-g required` error).
 - Book workstream (uncommitted, no D-number): the multi-ply chapter's es variant. The 0153 depth ladder was re-run
   with the es strategy only over the fixed 2000-position REGAB ec20 corpus and extended from d0-d12 to d0-d14 (the
   ec7/ec6 0153 models trained by cloning ec8, bit-exact `CLIENT_CHECK`); d13 RMSE 2.772 (~35 min), d14 RMSE 2.539

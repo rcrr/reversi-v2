@@ -953,3 +953,22 @@ D-703 | 2026-11-28 | The es and minimax multi-ply search kernels now compile WIT
          `_es_eval` stays a single cached part. Verified: five fresh-process runs of `test_multi_ply_strategies` — cold
          ~29 s (the one-time compile), then warm ~3.4 s, no segfault, 8/8 (the bit-identity + ec0 exact-integer anchors
          intact); `_es_eval` now writes a single `.nbc` part.
+
+D-704 | 2026-11-28 | The multi-ply es evaluation function gains the ROOT BEST MOVE at zero extra node cost, and the
+         `multi_ply` dispatcher becomes a command-line tool. The es search kernel (`multi_ply_es._es_eval`) now threads
+         a per-lane 1-element node counter (incremented at every node visit) and a best-move slot: because the root's
+         wide window contains the full EF value range, NO child is pruned at the root, so all root children are already
+         fully searched and the best move is just the argmax child square, captured during the existing root loop (the
+         `capture_best` flag is off for the value-only form, so it does no best-move work). The dispatcher adds
+         `make_evaluation_function_with_move(mw, strategy='es')` (the es with-move twin: `(values, best_moves)`, values
+         bit-identical to the value-only form) beside the untouched value-only `make_evaluation_function`. The CLI
+         (`python -m reversi.lm.multi_ply -d <.dat> [-g <65-char position>] [-s es] [-i]`) runs the evaluation (printing
+         the position, the A / B / depth context, the value, and the best move) or, with `-i` and no `-g`, prints the
+         model's self-describing registration plate (the targa) and exits cleanly. Verified: the new
+         `TestMultiPlyBestMove` (3 tests) pins, over the 15 generic ec4 anchor positions at the ec0 horizon (the
+         terminal depth, where the es multi-ply EF IS the exact solver), that the with-move value is the exact endgame
+         integer (== the independent `es_solve`) and the best move is IDENTICAL to `es_solve`'s (same es navigation,
+         same tie-breaking), and that the with-move and value-only forms visit the EXACT same node count (zero cost);
+         the existing 8 strategy tests stay green (no value regression); the CLI was exercised end-to-end (a d4 run
+         returns value -52 / best move F3 = the anchor's exact value and move; `-i` alone prints the targa, exit 0; `-d`
+         alone is a clean `-g required` error).

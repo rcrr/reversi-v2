@@ -58,7 +58,9 @@ define the evaluation function.
   pipeline: the search descends to the model's ec horizon, the EF as the horizon leaf, over three selectable strategies
   (`reversi/lm/multi_ply.py`, the dispatcher — 'es' the default, 'alphabeta', 'minimax' — all three the exact same
   minimax, bit-identical; the es is the endgame solver's exact-solver navigation, ~5x faster than the group-order
-  alpha-beta at depth 8).
+  alpha-beta at depth 8). Since D-704 the es form also returns the root best move (the argmax over the root children,
+  captured in the existing search at zero extra node cost, values bit-identical to the value-only form), and the
+  dispatcher is a command-line tool (-d <.dat>, -g <position>, -i prints the model plate).
 
 ## Next steps
 
@@ -145,7 +147,7 @@ define the evaluation function.
 | --- | --- | --- | --- |
 | test/reversi/closecheck.py | complete | 0/0/0/0/0 | [docs/test/reversi/closecheck.md](docs/test/reversi/closecheck.md) |
 | test/reversi/fixtures.py | complete | 0/0/0/0/0 | [docs/test/reversi/fixtures.md](docs/test/reversi/fixtures.md) |
-| test/reversi/lm/test\_client.py | complete | 11/0/1/0/0 | [docs/test/reversi/lm/test\_client.md](docs/test/reversi/lm/test\_client.md) |
+| test/reversi/lm/test\_client.py | complete | 11/0/2/0/0 | [docs/test/reversi/lm/test\_client.md](docs/test/reversi/lm/test\_client.md) |
 | test/reversi/lm/test\_hlp\_analytics.py | complete | 8/0/0/0/0 | [docs/test/reversi/lm/test\_hlp\_analytics.md](docs/test/reversi/lm/test\_hlp\_analytics.md) |
 | test/reversi/lm/test\_hlp\_anova.py | complete | 18/0/0/0/0 | [docs/test/reversi/lm/test\_hlp\_anova.md](docs/test/reversi/lm/test\_hlp\_anova.md) |
 | test/reversi/lm/test\_hlp\_config\_schemas.py | complete | 32/0/0/0/0 | [docs/test/reversi/lm/test\_hlp\_config\_schemas.md](docs/test/reversi/lm/test\_hlp\_config\_schemas.md) |
@@ -163,32 +165,32 @@ define the evaluation function.
 | test/reversi/lm/test\_lm\_worker\_full\_chain.py | complete | 10/0/4/0/1 | [docs/test/reversi/lm/test\_lm\_worker\_full\_chain.md](docs/test/reversi/lm/test\_lm\_worker\_full\_chain.md) |
 | test/reversi/lm/test\_logistic\_model.py | complete | 31/0/0/0/0 | [docs/test/reversi/lm/test\_logistic\_model.md](docs/test/reversi/lm/test\_logistic\_model.md) |
 | test/reversi/lm/test\_model\_weights.py | complete | 5/0/0/0/0 | [docs/test/reversi/lm/test\_model\_weights.md](docs/test/reversi/lm/test\_model\_weights.md) |
-| test/reversi/lm/test\_multi\_ply\_ef.py | complete | 27/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_ef.md](docs/test/reversi/lm/test\_multi\_ply\_ef.md) |
-| test/reversi/lm/test\_multi\_ply\_strategies.py | complete | 8/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_strategies.md](docs/test/reversi/lm/test\_multi\_ply\_strategies.md) |
-| test/reversi/lm/test\_wrk\_analytics.py | complete | 20/0/7/0/0 | [docs/test/reversi/lm/test\_wrk\_analytics.md](docs/test/reversi/lm/test\_wrk\_analytics.md) |
+| test/reversi/lm/test\_multi\_ply\_ef.py | complete | 27/0/3/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_ef.md](docs/test/reversi/lm/test\_multi\_ply\_ef.md) |
+| test/reversi/lm/test\_multi\_ply\_strategies.py | complete | 11/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_strategies.md](docs/test/reversi/lm/test\_multi\_ply\_strategies.md) |
+| test/reversi/lm/test\_wrk\_analytics.py | complete | 20/0/4/0/0 | [docs/test/reversi/lm/test\_wrk\_analytics.md](docs/test/reversi/lm/test\_wrk\_analytics.md) |
 | test/reversi/lm/test\_wrk\_anova.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_anova.md](docs/test/reversi/lm/test\_wrk\_anova.md) |
 | test/reversi/lm/test\_wrk\_client\_check.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_client\_check.md](docs/test/reversi/lm/test\_wrk\_client\_check.md) |
 | test/reversi/lm/test\_wrk\_config.py | complete | 14/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_config.md](docs/test/reversi/lm/test\_wrk\_config.md) |
-| test/reversi/lm/test\_wrk\_design\_matrix.py | complete | 3/0/3/0/0 | [docs/test/reversi/lm/test\_wrk\_design\_matrix.md](docs/test/reversi/lm/test\_wrk\_design\_matrix.md) |
+| test/reversi/lm/test\_wrk\_design\_matrix.py | complete | 3/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_design\_matrix.md](docs/test/reversi/lm/test\_wrk\_design\_matrix.md) |
 | test/reversi/lm/test\_wrk\_features.py | complete | 3/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_features.md](docs/test/reversi/lm/test\_wrk\_features.md) |
-| test/reversi/lm/test\_wrk\_final\_log\_print.py | complete | 6/0/1/0/0 | [docs/test/reversi/lm/test\_wrk\_final\_log\_print.md](docs/test/reversi/lm/test\_wrk\_final\_log\_print.md) |
+| test/reversi/lm/test\_wrk\_final\_log\_print.py | complete | 6/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_final\_log\_print.md](docs/test/reversi/lm/test\_wrk\_final\_log\_print.md) |
 | test/reversi/lm/test\_wrk\_generate.py | complete | 6/0/3/0/0 | [docs/test/reversi/lm/test\_wrk\_generate.md](docs/test/reversi/lm/test\_wrk\_generate.md) |
 | test/reversi/lm/test\_wrk\_gradient.py | complete | 6/0/2/0/0 | [docs/test/reversi/lm/test\_wrk\_gradient.md](docs/test/reversi/lm/test\_wrk\_gradient.md) |
-| test/reversi/lm/test\_wrk\_indexes.py | complete | 2/0/2/0/0 | [docs/test/reversi/lm/test\_wrk\_indexes.md](docs/test/reversi/lm/test\_wrk\_indexes.md) |
+| test/reversi/lm/test\_wrk\_indexes.py | complete | 2/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_indexes.md](docs/test/reversi/lm/test\_wrk\_indexes.md) |
 | test/reversi/lm/test\_wrk\_optimize.py | complete | 6/0/3/0/0 | [docs/test/reversi/lm/test\_wrk\_optimize.md](docs/test/reversi/lm/test\_wrk\_optimize.md) |
-| test/reversi/lm/test\_wrk\_plot.py | complete | 10/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_plot.md](docs/test/reversi/lm/test\_wrk\_plot.md) |
-| test/reversi/lm/test\_wrk\_positions.py | complete | 12/0/5/0/0 | [docs/test/reversi/lm/test\_wrk\_positions.md](docs/test/reversi/lm/test\_wrk\_positions.md) |
+| test/reversi/lm/test\_wrk\_plot.py | complete | 10/0/2/0/0 | [docs/test/reversi/lm/test\_wrk\_plot.md](docs/test/reversi/lm/test\_wrk\_plot.md) |
+| test/reversi/lm/test\_wrk\_positions.py | complete | 12/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_positions.md](docs/test/reversi/lm/test\_wrk\_positions.md) |
 | test/reversi/lm/test\_wrk\_save.py | complete | 4/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_save.md](docs/test/reversi/lm/test\_wrk\_save.md) |
 | test/reversi/lm/test\_wrk\_su\_analysis.py | complete | 10/0/1/1/0 | [docs/test/reversi/lm/test\_wrk\_su\_analysis.md](docs/test/reversi/lm/test\_wrk\_su\_analysis.md) |
 | test/reversi/lm/test\_wrk\_validate.py | complete | 12/0/3/0/0 | [docs/test/reversi/lm/test\_wrk\_validate.md](docs/test/reversi/lm/test\_wrk\_validate.md) |
-| test/reversi/lm/test\_wrk\_vld\_positions.py | complete | 15/0/5/0/0 | [docs/test/reversi/lm/test\_wrk\_vld\_positions.md](docs/test/reversi/lm/test\_wrk\_vld\_positions.md) |
-| test/reversi/lm/test\_wrk\_wmaps.py | complete | 4/0/4/0/0 | [docs/test/reversi/lm/test\_wrk\_wmaps.md](docs/test/reversi/lm/test\_wrk\_wmaps.md) |
-| test/reversi/lm/test\_wrk\_zed.py | complete | 3/0/2/0/0 | [docs/test/reversi/lm/test\_wrk\_zed.md](docs/test/reversi/lm/test\_wrk\_zed.md) |
+| test/reversi/lm/test\_wrk\_vld\_positions.py | complete | 15/0/4/0/0 | [docs/test/reversi/lm/test\_wrk\_vld\_positions.md](docs/test/reversi/lm/test\_wrk\_vld\_positions.md) |
+| test/reversi/lm/test\_wrk\_wmaps.py | complete | 4/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_wmaps.md](docs/test/reversi/lm/test\_wrk\_wmaps.md) |
+| test/reversi/lm/test\_wrk\_zed.py | complete | 3/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_zed.md](docs/test/reversi/lm/test\_wrk\_zed.md) |
 | test/reversi/paths.py | complete | 0/0/0/0/0 | [docs/test/reversi/paths.md](docs/test/reversi/paths.md) |
 | test/reversi/tags.py | complete | 0/0/0/0/0 | [docs/test/reversi/tags.md](docs/test/reversi/tags.md) |
 | test/reversi/test\_base\_model.py | complete | 9/0/0/0/0 | [docs/test/reversi/test\_base\_model.md](docs/test/reversi/test\_base\_model.md) |
-| test/reversi/test\_board.py | complete | 353/0/17/0/0 | [docs/test/reversi/test\_board.md](docs/test/reversi/test\_board.md) |
-| test/reversi/test\_endgame\_solver.py | complete | 84/0/3/0/0 | [docs/test/reversi/test\_endgame\_solver.md](docs/test/reversi/test\_endgame\_solver.md) |
+| test/reversi/test\_board.py | complete | 353/0/18/0/0 | [docs/test/reversi/test\_board.md](docs/test/reversi/test\_board.md) |
+| test/reversi/test\_endgame\_solver.py | complete | 84/0/6/0/0 | [docs/test/reversi/test\_endgame\_solver.md](docs/test/reversi/test\_endgame\_solver.md) |
 | test/reversi/test\_feature.py | complete | 33/0/1/0/0 | [docs/test/reversi/test\_feature.md](docs/test/reversi/test\_feature.md) |
 | test/reversi/test\_fixtures.py | complete | 13/0/0/0/0 | [docs/test/reversi/fixtures.md](docs/test/reversi/fixtures.md) |
 | test/reversi/test\_game\_position\_database.py | complete | 22/0/0/0/0 | [docs/test/reversi/test\_game\_position\_database.md](docs/test/reversi/test\_game\_position\_database.md) |
@@ -201,7 +203,7 @@ define the evaluation function.
 | test/reversi/tools/test\_binio.py | complete | 56/0/0/0/0 | [docs/test/reversi/tools/test\_binio.md](docs/test/reversi/tools/test\_binio.md) |
 | test/reversi/tools/test\_cache\_manager.py | complete | 22/0/0/0/0 | [docs/test/reversi/tools/test\_cache\_manager.md](docs/test/reversi/tools/test\_cache\_manager.md) |
 | test/reversi/tools/test\_opt\_lbfgs.py | complete | 24/0/0/0/0 | [docs/test/reversi/tools/test\_opt\_lbfgs.md](docs/test/reversi/tools/test\_opt\_lbfgs.md) |
-| test/reversi/tools/test\_prng.py | complete | 32/0/0/0/0 | [docs/test/reversi/tools/test\_prng.md](docs/test/reversi/tools/test\_prng.md) |
+| test/reversi/tools/test\_prng.py | complete | 32/0/2/0/0 | [docs/test/reversi/tools/test\_prng.md](docs/test/reversi/tools/test\_prng.md) |
 | test/reversi/tools/test\_state\_machine.py | complete | 51/0/0/0/0 | [docs/test/reversi/tools/test\_state\_machine.md](docs/test/reversi/tools/test\_state\_machine.md) |
 | test/reversi/tools/test\_usage\_binio.py | complete | 3/0/0/0/0 | [docs/test/reversi/tools/test\_usage\_binio.md](docs/test/reversi/tools/test\_usage\_binio.md) |
 
