@@ -54,9 +54,11 @@ define the evaluation function.
 - A LaTeX book describing the work exists as an acceptable draft in the `latex/` zone; the PDF is generated with
   `make -C latex latex`.
 - The ENDGAME solver is ported and compiled (the scalar / array minimax + alpha-beta over the board.py per-lane kernels,
-  cross-validated against the C references and the DB goldens); the MULTI-PLY evaluation function
-  (`reversi/lm/multi_ply_ef.py`, `make_evaluation_function`) extends the LM pipeline: the alpha-beta search descends to
-  the model's ec horizon, the EF as the horizon leaf (18 tests, the five-member depth ladder).
+  cross-validated against the C references and the DB goldens); the MULTI-PLY evaluation function extends the LM
+  pipeline: the search descends to the model's ec horizon, the EF as the horizon leaf, over three selectable strategies
+  (`reversi/lm/multi_ply.py`, the dispatcher — 'es' the default, 'alphabeta', 'minimax' — all three the exact same
+  minimax, bit-identical; the es is the endgame solver's exact-solver navigation, ~5x faster than the group-order
+  alpha-beta at depth 8).
 
 ## Next steps
 
@@ -106,7 +108,10 @@ define the evaluation function.
 | src/reversi/lm/hlp\_zed.py | complete | [docs/src/reversi/lm/hlp\_zed.md](docs/src/reversi/lm/hlp\_zed.md) |
 | src/reversi/lm/logistic\_model.py | complete | [docs/src/reversi/lm/logistic\_model.md](docs/src/reversi/lm/logistic\_model.md) |
 | src/reversi/lm/model\_weights.py | complete | [docs/src/reversi/lm/model\_weights.md](docs/src/reversi/lm/model\_weights.md) |
+| src/reversi/lm/multi\_ply.py | complete | [docs/src/reversi/lm/multi\_ply.md](docs/src/reversi/lm/multi\_ply.md) |
 | src/reversi/lm/multi\_ply\_ef.py | complete | [docs/src/reversi/lm/multi\_ply\_ef.md](docs/src/reversi/lm/multi\_ply\_ef.md) |
+| src/reversi/lm/multi\_ply\_es.py | complete | [docs/src/reversi/lm/multi\_ply\_es.md](docs/src/reversi/lm/multi\_ply\_es.md) |
+| src/reversi/lm/multi\_ply\_minimax.py | complete | [docs/src/reversi/lm/multi\_ply\_minimax.md](docs/src/reversi/lm/multi\_ply\_minimax.md) |
 | src/reversi/lm/wrk\_analytics.py | complete | [docs/src/reversi/lm/wrk\_analytics.md](docs/src/reversi/lm/wrk\_analytics.md) |
 | src/reversi/lm/wrk\_anova.py | complete | [docs/src/reversi/lm/wrk\_anova.md](docs/src/reversi/lm/wrk\_anova.md) |
 | src/reversi/lm/wrk\_client\_check.py | complete | [docs/src/reversi/lm/wrk\_client\_check.md](docs/src/reversi/lm/wrk\_client\_check.md) |
@@ -157,34 +162,35 @@ define the evaluation function.
 | test/reversi/lm/test\_hlp\_validate.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_hlp\_validate.md](docs/test/reversi/lm/test\_hlp\_validate.md) |
 | test/reversi/lm/test\_hlp\_wmaps.py | complete | 16/0/0/0/0 | [docs/test/reversi/lm/test\_hlp\_wmaps.md](docs/test/reversi/lm/test\_hlp\_wmaps.md) |
 | test/reversi/lm/test\_hlp\_zed.py | complete | 10/0/0/0/0 | [docs/test/reversi/lm/test\_hlp\_zed.md](docs/test/reversi/lm/test\_hlp\_zed.md) |
-| test/reversi/lm/test\_lm\_worker\_full\_chain.py | complete | 10/0/1/0/1 | [docs/test/reversi/lm/test\_lm\_worker\_full\_chain.md](docs/test/reversi/lm/test\_lm\_worker\_full\_chain.md) |
+| test/reversi/lm/test\_lm\_worker\_full\_chain.py | complete | 10/0/4/0/1 | [docs/test/reversi/lm/test\_lm\_worker\_full\_chain.md](docs/test/reversi/lm/test\_lm\_worker\_full\_chain.md) |
 | test/reversi/lm/test\_logistic\_model.py | complete | 31/0/0/0/0 | [docs/test/reversi/lm/test\_logistic\_model.md](docs/test/reversi/lm/test\_logistic\_model.md) |
 | test/reversi/lm/test\_model\_weights.py | complete | 5/0/0/0/0 | [docs/test/reversi/lm/test\_model\_weights.md](docs/test/reversi/lm/test\_model\_weights.md) |
-| test/reversi/lm/test\_multi\_ply\_ef.py | complete | 18/0/0/0/0 (15 + 3 LONG) | [docs/test/reversi/lm/test\_multi\_ply\_ef.md](docs/test/reversi/lm/test\_multi\_ply\_ef.md) |
-| test/reversi/lm/test\_wrk\_analytics.py | complete | 20/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_analytics.md](docs/test/reversi/lm/test\_wrk\_analytics.md) |
+| test/reversi/lm/test\_multi\_ply\_ef.py | complete | 27/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_ef.md](docs/test/reversi/lm/test\_multi\_ply\_ef.md) |
+| test/reversi/lm/test\_multi\_ply\_strategies.py | complete | 6/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_strategies.md](docs/test/reversi/lm/test\_multi\_ply\_strategies.md) |
+| test/reversi/lm/test\_wrk\_analytics.py | complete | 20/0/7/0/0 | [docs/test/reversi/lm/test\_wrk\_analytics.md](docs/test/reversi/lm/test\_wrk\_analytics.md) |
 | test/reversi/lm/test\_wrk\_anova.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_anova.md](docs/test/reversi/lm/test\_wrk\_anova.md) |
 | test/reversi/lm/test\_wrk\_client\_check.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_client\_check.md](docs/test/reversi/lm/test\_wrk\_client\_check.md) |
 | test/reversi/lm/test\_wrk\_config.py | complete | 14/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_config.md](docs/test/reversi/lm/test\_wrk\_config.md) |
-| test/reversi/lm/test\_wrk\_design\_matrix.py | complete | 3/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_design\_matrix.md](docs/test/reversi/lm/test\_wrk\_design\_matrix.md) |
+| test/reversi/lm/test\_wrk\_design\_matrix.py | complete | 3/0/3/0/0 | [docs/test/reversi/lm/test\_wrk\_design\_matrix.md](docs/test/reversi/lm/test\_wrk\_design\_matrix.md) |
 | test/reversi/lm/test\_wrk\_features.py | complete | 3/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_features.md](docs/test/reversi/lm/test\_wrk\_features.md) |
-| test/reversi/lm/test\_wrk\_final\_log\_print.py | complete | 6/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_final\_log\_print.md](docs/test/reversi/lm/test\_wrk\_final\_log\_print.md) |
-| test/reversi/lm/test\_wrk\_generate.py | complete | 6/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_generate.md](docs/test/reversi/lm/test\_wrk\_generate.md) |
-| test/reversi/lm/test\_wrk\_gradient.py | complete | 6/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_gradient.md](docs/test/reversi/lm/test\_wrk\_gradient.md) |
-| test/reversi/lm/test\_wrk\_indexes.py | complete | 2/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_indexes.md](docs/test/reversi/lm/test\_wrk\_indexes.md) |
-| test/reversi/lm/test\_wrk\_optimize.py | complete | 6/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_optimize.md](docs/test/reversi/lm/test\_wrk\_optimize.md) |
+| test/reversi/lm/test\_wrk\_final\_log\_print.py | complete | 6/0/1/0/0 | [docs/test/reversi/lm/test\_wrk\_final\_log\_print.md](docs/test/reversi/lm/test\_wrk\_final\_log\_print.md) |
+| test/reversi/lm/test\_wrk\_generate.py | complete | 6/0/3/0/0 | [docs/test/reversi/lm/test\_wrk\_generate.md](docs/test/reversi/lm/test\_wrk\_generate.md) |
+| test/reversi/lm/test\_wrk\_gradient.py | complete | 6/0/2/0/0 | [docs/test/reversi/lm/test\_wrk\_gradient.md](docs/test/reversi/lm/test\_wrk\_gradient.md) |
+| test/reversi/lm/test\_wrk\_indexes.py | complete | 2/0/2/0/0 | [docs/test/reversi/lm/test\_wrk\_indexes.md](docs/test/reversi/lm/test\_wrk\_indexes.md) |
+| test/reversi/lm/test\_wrk\_optimize.py | complete | 6/0/3/0/0 | [docs/test/reversi/lm/test\_wrk\_optimize.md](docs/test/reversi/lm/test\_wrk\_optimize.md) |
 | test/reversi/lm/test\_wrk\_plot.py | complete | 10/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_plot.md](docs/test/reversi/lm/test\_wrk\_plot.md) |
-| test/reversi/lm/test\_wrk\_positions.py | complete | 12/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_positions.md](docs/test/reversi/lm/test\_wrk\_positions.md) |
+| test/reversi/lm/test\_wrk\_positions.py | complete | 12/0/5/0/0 | [docs/test/reversi/lm/test\_wrk\_positions.md](docs/test/reversi/lm/test\_wrk\_positions.md) |
 | test/reversi/lm/test\_wrk\_save.py | complete | 4/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_save.md](docs/test/reversi/lm/test\_wrk\_save.md) |
 | test/reversi/lm/test\_wrk\_su\_analysis.py | complete | 10/0/1/1/0 | [docs/test/reversi/lm/test\_wrk\_su\_analysis.md](docs/test/reversi/lm/test\_wrk\_su\_analysis.md) |
-| test/reversi/lm/test\_wrk\_validate.py | complete | 12/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_validate.md](docs/test/reversi/lm/test\_wrk\_validate.md) |
-| test/reversi/lm/test\_wrk\_vld\_positions.py | complete | 15/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_vld\_positions.md](docs/test/reversi/lm/test\_wrk\_vld\_positions.md) |
-| test/reversi/lm/test\_wrk\_wmaps.py | complete | 4/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_wmaps.md](docs/test/reversi/lm/test\_wrk\_wmaps.md) |
-| test/reversi/lm/test\_wrk\_zed.py | complete | 3/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_zed.md](docs/test/reversi/lm/test\_wrk\_zed.md) |
+| test/reversi/lm/test\_wrk\_validate.py | complete | 12/0/3/0/0 | [docs/test/reversi/lm/test\_wrk\_validate.md](docs/test/reversi/lm/test\_wrk\_validate.md) |
+| test/reversi/lm/test\_wrk\_vld\_positions.py | complete | 15/0/5/0/0 | [docs/test/reversi/lm/test\_wrk\_vld\_positions.md](docs/test/reversi/lm/test\_wrk\_vld\_positions.md) |
+| test/reversi/lm/test\_wrk\_wmaps.py | complete | 4/0/4/0/0 | [docs/test/reversi/lm/test\_wrk\_wmaps.md](docs/test/reversi/lm/test\_wrk\_wmaps.md) |
+| test/reversi/lm/test\_wrk\_zed.py | complete | 3/0/2/0/0 | [docs/test/reversi/lm/test\_wrk\_zed.md](docs/test/reversi/lm/test\_wrk\_zed.md) |
 | test/reversi/paths.py | complete | 0/0/0/0/0 | [docs/test/reversi/paths.md](docs/test/reversi/paths.md) |
 | test/reversi/tags.py | complete | 0/0/0/0/0 | [docs/test/reversi/tags.md](docs/test/reversi/tags.md) |
 | test/reversi/test\_base\_model.py | complete | 9/0/0/0/0 | [docs/test/reversi/test\_base\_model.md](docs/test/reversi/test\_base\_model.md) |
-| test/reversi/test\_board.py | complete | 348/0/18/0/0 | [docs/test/reversi/test\_board.md](docs/test/reversi/test\_board.md) |
-| test/reversi/test\_endgame\_solver.py | complete | 61/0/0/0/0 (56 + 2 LONG + 3 PERF) | [docs/test/reversi/test\_endgame\_solver.md](docs/test/reversi/test\_endgame\_solver.md) |
+| test/reversi/test\_board.py | complete | 353/0/17/0/0 | [docs/test/reversi/test\_board.md](docs/test/reversi/test\_board.md) |
+| test/reversi/test\_endgame\_solver.py | complete | 84/0/3/0/0 | [docs/test/reversi/test\_endgame\_solver.md](docs/test/reversi/test\_endgame\_solver.md) |
 | test/reversi/test\_feature.py | complete | 33/0/1/0/0 | [docs/test/reversi/test\_feature.md](docs/test/reversi/test\_feature.md) |
 | test/reversi/test\_fixtures.py | complete | 13/0/0/0/0 | [docs/test/reversi/fixtures.md](docs/test/reversi/fixtures.md) |
 | test/reversi/test\_game\_position\_database.py | complete | 22/0/0/0/0 | [docs/test/reversi/test\_game\_position\_database.md](docs/test/reversi/test\_game\_position\_database.md) |
@@ -193,7 +199,7 @@ define the evaluation function.
 | test/reversi/test\_paths.py | complete | 3/0/0/0/0 | [docs/test/reversi/test\_paths.md](docs/test/reversi/test\_paths.md) |
 | test/reversi/test\_pattern.py | complete | 76/0/3/0/0 | [docs/test/reversi/test\_pattern.md](docs/test/reversi/test\_pattern.md) |
 | test/reversi/test\_random\_game.py | complete | 43/0/1/0/0 | [docs/test/reversi/test\_random\_game.md](docs/test/reversi/test\_random\_game.md) |
-| test/reversi/test\_regab.py | complete | 49/0/0/0/0 | [docs/test/reversi/test\_regab.md](docs/test/reversi/test\_regab.md) |
+| test/reversi/test\_regab.py | complete | 49/0/36/0/0 | [docs/test/reversi/test\_regab.md](docs/test/reversi/test\_regab.md) |
 | test/reversi/tools/test\_binio.py | complete | 56/0/0/0/0 | [docs/test/reversi/tools/test\_binio.md](docs/test/reversi/tools/test\_binio.md) |
 | test/reversi/tools/test\_cache\_manager.py | complete | 22/0/0/0/0 | [docs/test/reversi/tools/test\_cache\_manager.md](docs/test/reversi/tools/test\_cache\_manager.md) |
 | test/reversi/tools/test\_opt\_lbfgs.py | complete | 24/0/0/0/0 | [docs/test/reversi/tools/test\_opt\_lbfgs.md](docs/test/reversi/tools/test\_opt\_lbfgs.md) |
@@ -203,9 +209,34 @@ define the evaluation function.
 
 Test data (test/reversi/data/):
 
-- `es_log_ffo-01-simplified-{4..8}.csv` — the legacy C minimax game-tree logs of the ffo-01-simplified 4–8 fixture
-  positions (the 20040/2256/519/142/46 calls + the header; the node-by-node trace cross-validation surface of the
-  endgame solver)
+- `ab_log_ffo-01-simplified-4.csv` — the legacy C alpha-beta search game-tree log of the ffo-01-simplified 4 fixture
+  position (the node-by-node trace cross-validation surface of the endgame solver)
+- `ab_log_ffo-01-simplified-6.csv` — the legacy C alpha-beta search game-tree log of the ffo-01-simplified 6 fixture
+  position (the node-by-node trace cross-validation surface of the endgame solver)
+- `ab_log_ffo-01-simplified-7.csv` — the legacy C alpha-beta search game-tree log of the ffo-01-simplified 7 fixture
+  position (the node-by-node trace cross-validation surface of the endgame solver)
+- `ab_log_ffo-01-simplified-8.csv` — the legacy C alpha-beta search game-tree log of the ffo-01-simplified 8 fixture
+  position (the node-by-node trace cross-validation surface of the endgame solver)
+- `es_log_ffo-01-simplified-4.csv` — the legacy C minimax game-tree log of the ffo-01-simplified 4 fixture position (the
+  20040 calls + the header; the node-by-node trace cross-validation surface of the endgame solver)
+- `es_log_ffo-01-simplified-5.csv` — the legacy C minimax game-tree log of the ffo-01-simplified 5 fixture position (the
+  2256 calls + the header; the node-by-node trace cross-validation surface of the endgame solver)
+- `es_log_ffo-01-simplified-6.csv` — the legacy C minimax game-tree log of the ffo-01-simplified 6 fixture position (the
+  519 calls + the header; the node-by-node trace cross-validation surface of the endgame solver)
+- `es_log_ffo-01-simplified-7.csv` — the legacy C minimax game-tree log of the ffo-01-simplified 7 fixture position (the
+  142 calls + the header; the node-by-node trace cross-validation surface of the endgame solver)
+- `es_log_ffo-01-simplified-8.csv` — the legacy C minimax game-tree log of the ffo-01-simplified 8 fixture position (the
+  46 calls + the header; the node-by-node trace cross-validation surface of the endgame solver)
+- `es_plain_log_ffo-01-simplified-4.csv` — the legacy C minimax plain-format game-tree log of the ffo-01-simplified 4
+  fixture position (the node-by-node trace cross-validation surface of the endgame solver)
+- `es_plain_log_ffo-01-simplified-5.csv` — the legacy C minimax plain-format game-tree log of the ffo-01-simplified 5
+  fixture position (the node-by-node trace cross-validation surface of the endgame solver)
+- `es_plain_log_ffo-01-simplified-6.csv` — the legacy C minimax plain-format game-tree log of the ffo-01-simplified 6
+  fixture position (the node-by-node trace cross-validation surface of the endgame solver)
+- `es_plain_log_ffo-01-simplified-7.csv` — the legacy C minimax plain-format game-tree log of the ffo-01-simplified 7
+  fixture position (the node-by-node trace cross-validation surface of the endgame solver)
+- `es_plain_log_ffo-01-simplified-8.csv` — the legacy C minimax plain-format game-tree log of the ffo-01-simplified 8
+  fixture position (the node-by-node trace cross-validation surface of the endgame solver)
 - `ffo_12_log_sample.csv` — the FFO-12 legacy C solve-log sample (the `position_hash` parity fixture, the deterministic
   1002-row stride — 1003 lines incl. the header)
 - `gpdb-ffo.txt` — the legacy C FFO-12 opening corpus verbatim (368 lines; the future ENDGAME-SOLVER port's
@@ -215,6 +246,8 @@ Test data (test/reversi/data/):
 - `gpdb-test-db.txt` — the legacy C game-position-database test file verbatim (the gpdb loader fixture, the
   `gpdb_verify` cross-validation surface: 6 entries + 11 documented syntax errors)
 - `prng_golden.txt` — the committed PRNG golden (the 18436 lines, the 20 sections)
+- `regab-batch8-ec8-100.tsv` — the REGAB batch-8 solved-positions fixture (ec 8, 100 games, TSV)
+- `regab-batch9-ec8-1000.tsv` — the REGAB batch-9 solved-positions fixture (ec 8, 1000 games, TSV)
 - `rlm_00.json` — the JSON5 unit-test config (the base rlm\_00 fixture of the NO-DB mock-ctx suites)
 - `rlm_01.json` — the unit-test config (the Design Matrix data structure)
 - `rlm_02.json` — the unit-test config (the gradient worker)
@@ -222,6 +255,27 @@ Test data (test/reversi/data/):
 - `rlm_04.json` — the shorter full-worker-chain config (EDGE + MOBILITY)
 - `rlm_05.json` — the SU-analysis experiment config (the 2M corpus, ec 20, stops at SU\_ANALYSIS)
 - `rlm_06.json` — the SU-analysis experiment config (the 100M tier, ec 20)
+- `rlm_fixture_simple_ec0.json` — the rlm fixture-simple JSON5 config (the EC=0 mock-ctx unit suites)
+- `rlm_fixture_simple_ec1.json` — the rlm fixture-simple JSON5 config (the EC=1 mock-ctx unit suites)
+- `rlm_fixture_simple_ec2.json` — the rlm fixture-simple JSON5 config (the EC=2 mock-ctx unit suites)
+- `rlm_fixture_simple_ec3.json` — the rlm fixture-simple JSON5 config (the EC=3 mock-ctx unit suites)
+- `rlm_fixture_simple_ec4.json` — the rlm fixture-simple JSON5 config (the EC=4 mock-ctx unit suites)
+- `rlm_fixture_simple_ec5.json` — the rlm fixture-simple JSON5 config (the EC=5 mock-ctx unit suites)
+- `rlm_fixture_simple_ec6.json` — the rlm fixture-simple JSON5 config (the EC=6 mock-ctx unit suites)
+- `rlm_fixture_simple_ec7.json` — the rlm fixture-simple JSON5 config (the EC=7 mock-ctx unit suites)
+- `rlm_fixture_simple_ec8.json` — the rlm fixture-simple JSON5 config (the EC=8 mock-ctx unit suites)
+- `rlm_fixture_simple_ec9.json` — the rlm fixture-simple JSON5 config (the EC=9 mock-ctx unit suites)
+- `rlm_fixture_simple_ec10.json` — the rlm fixture-simple JSON5 config (the EC=10 mock-ctx unit suites)
+- `rlm_fixture_simple_ec11.json` — the rlm fixture-simple JSON5 config (the EC=11 mock-ctx unit suites)
+- `rlm_fixture_simple_ec12.json` — the rlm fixture-simple JSON5 config (the EC=12 mock-ctx unit suites)
+- `rlm_fixture_simple_ec13.json` — the rlm fixture-simple JSON5 config (the EC=13 mock-ctx unit suites)
+- `rlm_fixture_simple_ec14.json` — the rlm fixture-simple JSON5 config (the EC=14 mock-ctx unit suites)
+- `rlm_fixture_simple_ec15.json` — the rlm fixture-simple JSON5 config (the EC=15 mock-ctx unit suites)
+- `rlm_fixture_simple_ec16.json` — the rlm fixture-simple JSON5 config (the EC=16 mock-ctx unit suites)
+- `rlm_fixture_simple_ec17.json` — the rlm fixture-simple JSON5 config (the EC=17 mock-ctx unit suites)
+- `rlm_fixture_simple_ec18.json` — the rlm fixture-simple JSON5 config (the EC=18 mock-ctx unit suites)
+- `rlm_fixture_simple_ec19.json` — the rlm fixture-simple JSON5 config (the EC=19 mock-ctx unit suites)
+- `rlm_fixture_simple_ec20.json` — the rlm fixture-simple JSON5 config (the EC=20 mock-ctx unit suites)
 
 ## Index
 

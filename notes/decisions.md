@@ -899,3 +899,23 @@ D-699 | 2026-11-26 | The board chapter absorbed the D4 section and the old chapt
          `l'antitrasformazione`; the four D4 labels use the book lowercase-hyphen convention. Verified: full build
          clean, no multiply-defined labels, make spell green. The user approved the text, accepted the 2.1 line breaks
          as "brutto da vedere, ma meglio", and deferred the aesthetic refinement to the end of the book fine-tuning.
+
+D-700 | 2026-11-28 | The multi-ply evaluation function gained two search strategies and a unified dispatcher: the es
+         (the exact-solver navigation, now the default) and the full-width minimax (the no-pruning reference), alongside
+         the original group-order alpha-beta. (1) `reversi/lm/multi_ply_es.py` is the es twin of `multi_ply_ef`: the
+         same search contract (descend to the model's ec horizon, the compiled EF leaf, the at/above-horizon double-pass
+         terminal the exact WOF, the pass) with the endgame solver's es navigation (the 10 D8 priority clusters, the
+         opponent-mobility look-ahead, the stable ordering, the threaded move set); its kernel is 6-parameter (the
+         per-model plan bundled in a single 19-element tuple) and compiled without the numba cache (the D-662
+         fresh-cache loader is flaky on the wide-signature kernels). (2) `reversi/lm/multi_ply_minimax.py` is the plain
+         full-width minimax (no pruning, no ordering) — the slowest, the reference. (3) `reversi/lm/multi_ply.py` is the
+         unified dispatcher `make_evaluation_function(mw, strategy='es')` over the three. All three are the EXACT same
+         minimax (the wide root window contains the EF value range, so the pruning and the ordering change only the node
+         counts): they return bit-identical f32 values. The es is ~5x faster than the alpha-beta at depth 8 over the
+         1998-position regab ec20 batch (14 s vs 65 s) with bit-identical values. A porting bug was found and fixed by a
+         depth-2 full-width oracle cross-check: the es move enumeration selected the square with `_bsr` (the highest set
+         bit) but advanced with `x & (x-1)` (the lowest-bit clear) — inconsistent, it re-emitted the top square of each
+         cluster and dropped the lower ones; the fix is `bitboard_bsf` (the endgame solver's consistent pair). The new
+         `test_multi_ply_strategies` module (6 tests: the three strategies bit-identical at depth 4, the dispatcher
+         contract) is inserted in `run_utests.sh` after `test_multi_ply_ef`. Verified: the new module + the existing
+         `test_multi_ply_ef` green.

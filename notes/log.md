@@ -575,3 +575,22 @@ Format rules: notes/log_rules.md (rigid — follow when editing this file).
   (Zobrist) and B9 left out. Section 2.1 got five \linebreak commands so no line overflows the right margin (verified
   word-by-word on pages 13-21) and its source lines were wrapped at <= 110 columns. dict.txt gained four words.
   Verified: full build clean, spell green. The user approved and gave the checkin.
+
+## 2026-11-28 — session 135 (multi-ply EF — the es strategy + the three-strategy dispatcher)
+
+- D-700: the multi-ply evaluation function gained the es search strategy (the endgame solver's exact-solver
+  navigation) as `reversi/lm/multi_ply_es.py`, a new full-width minimax strategy as
+  `reversi/lm/multi_ply_minimax.py`, and the unified dispatcher `reversi/lm/multi_ply.py`
+  (`make_evaluation_function(mw, strategy='es')` — es the default, alphabeta and minimax selectable). All three
+  are the exact same minimax: bit-identical f32 values.
+- The es porting bug was found and fixed by a depth-2 full-width oracle cross-check: the move enumeration selected
+  the square with `_bsr` (the highest set bit) but advanced with `x & (x-1)` (the lowest-bit clear) — inconsistent,
+  it re-emitted the top square of each D8 cluster and dropped the lower ones; the fix is `bitboard_bsf` (the
+  endgame solver's consistent pair). The es kernel is 6-parameter (the per-model plan in a single 19-element
+  tuple) and `cache=False` (the D-662 fresh-cache loader is flaky on the wide-signature kernels).
+- Performance: over the 1998-position regab ec20 batch (batch 4, CMS+CMR), depth 8, the ec12 model — the es is
+  14 s vs the alpha-beta's 65-72 s (~5x faster), bit-identical values (verified against the saved golden).
+- The new `test/reversi/lm/test_multi_ply_strategies.py` (6 tests: the three strategies bit-identical at depth 4
+  over a seeded playout set, the dispatcher contract) is inserted in `run_utests.sh` after `test_multi_ply_ef`.
+  Verified: the new module + the existing `test_multi_ply_ef` green.
+- Next: the book (the multi-ply chapter's es variant) is deferred — the user gives the next task after the commit.
