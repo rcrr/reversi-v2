@@ -600,4 +600,8 @@ Format rules: notes/log_rules.md (rigid — follow when editing this file).
   evaluates the 15 generic ec4 positions over the ec0 fixture with all three strategies through the dispatcher and
   asserts each identical (as float) to the `alphabeta_solve` integer; the module docstring now documents the full
   anchoring chain. Verified: the module 8/8 green.
+- D-702: silenced the endgame-solver CLI test's stderr leak — `test_invalid_solver_exits` now captures the argparse
+  rejection message on a buffer (`contextlib.redirect_stderr`) so the suite console stays clean (the house rule: a
+  passing test writes nothing, only PERF / VVLONG print). Behaviour unchanged (still asserts the SystemExit). Verified:
+  the CLI test class 3/3 green, clean console.
 - Next: the book (the multi-ply chapter's es variant) is deferred — the user gives the next task after the commit.

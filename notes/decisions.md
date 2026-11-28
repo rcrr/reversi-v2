@@ -933,3 +933,10 @@ D-701 | 2026-11-28 | The multi-ply strategy tests gained the ec0 endgame anchor 
          The module docstring now documents the full anchoring chain (agreement + correctness + the ground-truth
          certification in `test_endgame_solver` / `test_multi_ply_ef`). Verified: the module is 8/8 green (6 identity +
          2 anchor).
+
+D-702 | 2026-11-28 | The endgame-solver CLI test `test_invalid_solver_exits` now captures the argparse rejection message
+         on a stderr buffer (`contextlib.redirect_stderr`) instead of letting it print to the console. The test
+         deliberately passes an invalid --solver value ('nope') to verify the CLI exits with an error; the argparse
+         error line was leaking to the suite console, violating the house rule that a passing test writes nothing (only
+         the PERF / VVLONG instruments print). The behaviour is unchanged (the test still asserts the SystemExit).
+         Verified: the CLI test class is 3/3 green with a clean console.

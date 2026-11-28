@@ -1041,5 +1041,8 @@ class TestEndgameSolverCLI(unittest.TestCase):
 
     def test_invalid_solver_exits(self):
         from reversi.endgame_solver import main
-        with self.assertRaises(SystemExit):
+        # the argparse rejection message goes to a buffer, not the console (the house rule: a
+        # passing test writes nothing — only the PERF / VVLONG instruments print).
+        buf = io.StringIO()
+        with contextlib.redirect_stderr(buf), self.assertRaises(SystemExit):
             main(['-s', 'nope', '-g', 'b' * 64 + 'b'])
