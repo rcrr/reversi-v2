@@ -62,16 +62,27 @@ from reversi.board import (PositionArray, bitboard_count, game_position_from_str
                            game_position_print, make_position, move_to_str)
 from reversi.lm.model_weights import ModelWeights, model_weights_read_file
 from reversi.lm.multi_ply_ef import make_evaluation_function as _make_alphabeta
-from reversi.lm.multi_ply_es import (make_evaluation_function as _make_es,
-                                     make_evaluation_function_with_move as _make_es_with_move)
+from reversi.lm.multi_ply_es import make_evaluation_function as _make_es
 from reversi.lm.multi_ply_minimax import make_evaluation_function as _make_minimax
 
 __all__ = ['make_evaluation_function', 'make_evaluation_function_with_move',
            'STRATEGIES', 'STRATEGIES_WITH_MOVE', 'DEFAULT_STRATEGY']
 
+# The es strategy's values-only view: the single es factory now yields (values, best_moves), so
+# this thin wrapper discards the best move (the values are bit-identical to the full form — the
+# best move is a zero-node-cost by-product, D-705).
+def _make_es_values_only(mw: ModelWeights) -> Callable[[PositionArray], npt.NDArray[np.float32]]:
+    ef = _make_es(mw)
+
+    def ef_values(positions: PositionArray) -> npt.NDArray[np.float32]:
+        values, _ = ef(positions)
+        return values
+    return ef_values
+
+
 # The strategy name -> the per-strategy factory (each returns the strict-array `ef`).
 STRATEGIES: dict = {
-    'es': _make_es,
+    'es': _make_es_values_only,
     'alphabeta': _make_alphabeta,
     'minimax': _make_minimax,
 }
@@ -81,7 +92,7 @@ STRATEGIES: dict = {
 # by-product of the value search); the alphabeta / minimax twins prune the root, so the argmax
 # is not free there (yet).
 STRATEGIES_WITH_MOVE: dict = {
-    'es': _make_es_with_move,
+    'es': _make_es,
 }
 
 # The default strategy (the exact-solver navigation, the fastest of the three).

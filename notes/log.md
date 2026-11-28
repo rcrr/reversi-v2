@@ -625,11 +625,22 @@ Format rules: notes/log_rules.md (rigid — follow when editing this file).
   and value-only forms visit the EXACT same node count; the 8 existing strategy tests stay green (no value regression);
   the CLI exercised end-to-end (a d4 run → value -52 / best move F3; `-i` alone → targa, exit 0; `-d` alone → clean
   `-g required` error).
-- Book workstream (uncommitted, no D-number): the multi-ply chapter's es variant. The 0153 depth ladder was re-run
-  with the es strategy only over the fixed 2000-position REGAB ec20 corpus and extended from d0-d12 to d0-d14 (the
-  ec7/ec6 0153 models trained by cloning ec8, bit-exact `CLIENT_CHECK`); d13 RMSE 2.772 (~35 min), d14 RMSE 2.539
-  (~80 min) — the curve keeps falling, no floor to d14, and the even-depth recovery steps (d10/d12/d14) persist.
-  Chapter 19 section 19.6 was rewritten to the 0-14 scale (two matplotlib figures, black markers, data-driven:
+- D-705: removed the now-redundant value-only es evaluation function (Phase-2 of the D-704 best-move work). D-704 proved
+  the with-move form is bit-identical to the value-only form at the identical node count (the root's wide window visits
+  every child, so the best move is a free by-product), so the value-only form carried nothing the with-move form lacked.
+  The es module now exposes a single factory, `make_evaluation_function(mw)`, yielding `(values, best_moves)`; the
+  `capture_best` flag is dropped from the `_es_eval` / `_search_prange` / `_search_pool` kernels (the `best_sq` tracking
+  was already unconditional, so this is a true no-slowdown — only the one root `bm[0]` write becomes unconditional). The
+  dispatcher keeps its public contract: `STRATEGIES['es']` is a thin values-only wrapper (`_make_es_values_only`)
+  discarding the best move, so the three-way bit-identity (es / alphabeta / minimax) is untouched, while
+  `STRATEGIES_WITH_MOVE['es']` and the CLI bind the full ef directly. The moot node-count identity test is dropped;
+  `TestMultiPlyBestMove` keeps its two pins. Verified: 10/10 green (was 11), the CLI reproduces the d4 anchor (value -52
+  / best move F3), full suite green (DB up).
+- Book workstream (uncommitted, no D-number): the multi-ply chapter's es variant. The 0153 depth ladder was re-run with
+  the es strategy only over the fixed 2000-position REGAB ec20 corpus and extended from d0-d12 to d0-d14 (the ec7/ec6
+  0153 models trained by cloning ec8, bit-exact `CLIENT_CHECK`); d13 RMSE 2.772 (~35 min), d14 RMSE 2.539 (~80 min) —
+  the curve keeps falling, no floor to d14, and the even-depth recovery steps (d10/d12/d14) persist. Chapter 19
+  section 19.6 was rewritten to the 0-14 scale (two matplotlib figures, black markers, data-driven:
   `latex/plot_multi_ply_ladder.py` and `figures/fig320_multi_ply_data.csv`) and the chapter got a full wording pass
   (foglio to foglia, feminine, throughout; the intro + 19.1 + 19.2 edits). Full book rebuilt: 176 pages, 0 undefined
   refs.

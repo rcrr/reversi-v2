@@ -972,3 +972,20 @@ D-704 | 2026-11-28 | The multi-ply es evaluation function gains the ROOT BEST MO
          the existing 8 strategy tests stay green (no value regression); the CLI was exercised end-to-end (a d4 run
          returns value -52 / best move F3 = the anchor's exact value and move; `-i` alone prints the targa, exit 0; `-d`
          alone is a clean `-g required` error).
+
+D-705 | 2026-11-28 | D-705 removes the now-redundant value-only es evaluation function (Phase-2 of the D-704 best-move
+         work). D-704 proved the with-move es form is bit-identical to the value-only form at the identical node count
+         (the root's wide window visits every child, so the best move is a free by-product), so the value-only form
+         carried no information the with-move form lacked. The es module now exposes a single factory,
+         `make_evaluation_function(mw)`, which yields `(values, best_moves)`; the `capture_best` flag is dropped from
+         the `_es_eval` / `_search_prange` / `_search_pool` kernels (the best-move capture is now unconditional — the
+         `best_sq` tracking was already done at every level, so this is a true no-slowdown, only the one root `bm[0]`
+         write becomes unconditional). The dispatcher keeps its public contract exactly: `STRATEGIES['es']` is a thin
+         values-only wrapper (`_make_es_values_only`) that discards the best move from the single es ef, so
+         `make_evaluation_function(mw, 'es')` still returns values-only and the three-way bit-identity (es / alphabeta /
+         minimax) is untouched, while `STRATEGIES_WITH_MOVE['es']` and the CLI now bind the full `(values, best_moves)`
+         ef directly. The now-moot node-count identity test is dropped (there is no value-only form left to compare
+         against); `TestMultiPlyBestMove` keeps its two pins (the value == the exact endgame integer == `es_solve`, and
+         the best move identical to `es_solve`). Verified: `test_multi_ply_strategies` is 10/10 green (was 11), the CLI
+         reproduces the d4 anchor (value -52 / best move F3), the full suite is green (DB up), and the overview suite
+         counts are re-synced to the current measurement.

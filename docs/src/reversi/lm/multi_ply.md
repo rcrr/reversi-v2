@@ -4,17 +4,17 @@ The unified multi-ply evaluation-function factory: the three search strategies o
 strategy (the exact-solver navigation, the fastest); `make_evaluation_function(mw, strategy)`
 selects 'alphabeta' (the fixed group-order alpha-beta) or 'minimax' (the full-width
 reference). All three are the exact same minimax and return bit-identical f32 values.
-`make_evaluation_function_with_move(mw, strategy)` is the es with-move twin: it yields
-`(values, best_moves)`, the values bit-identical to the value-only form, plus the root's best
-move (the argmax child) at zero extra node cost. The module is also a command-line tool
-(`python -m reversi.lm.multi_ply`).
+The es strategy's evaluation function is the with-move form: `make_evaluation_function_with_move(mw,
+strategy)` yields `(values, best_moves)` — the values bit-identical to the exact minimax, plus the
+root's best move (the argmax child) at zero extra node cost (D-705 dropped the redundant value-only
+twin). The module is also a command-line tool (`python -m reversi.lm.multi_ply`).
 
 ## API
 
 | name | contract |
 |---|---|
 | `make_evaluation_function(mw: ModelWeights, strategy: str = 'es') -> Callable[[PositionArray], NDArray[f32]]` | the unified factory — dispatches to the per-strategy factory (`multi_ply_es` / `multi_ply_ef` / `multi_ply_minimax`); the default strategy is 'es'; an unknown strategy name raises a `ValueError` naming the valid choices; the returned `ef` is strict-array (the client array-EF contract) and inherits the strategy's search contract (the A < B horizon `ValueError`, the A == B client-EF delegation) |
-| `make_evaluation_function_with_move(mw: ModelWeights, strategy: str = 'es') -> Callable[[PositionArray], tuple]` | the es with-move factory — yields `(values, best_moves)`: the values bit-identical to `make_evaluation_function`, plus the root's argmax child (the best move) captured at zero extra node cost; only `'es'` supports it (the pruned twins' root is not fully visited), so `'alphabeta'` / `'minimax'` raise a `ValueError` naming the available strategies |
+| `make_evaluation_function_with_move(mw: ModelWeights, strategy: str = 'es') -> Callable[[PositionArray], tuple]` | the es with-move factory — the es strategy's single evaluation function, yielding `(values, best_moves)`: the values bit-identical to the exact minimax, plus the root's argmax child (the best move) captured at zero extra node cost; only `'es'` supports it (the pruned twins' root is not fully visited), so `'alphabeta'` / `'minimax'` raise a `ValueError` naming the available strategies |
 | `STRATEGIES` | the strategy name -> per-strategy factory map: `'es'`, `'alphabeta'`, `'minimax'` |
 | `STRATEGIES_WITH_MOVE` | the strategy name -> per-strategy WITH-MOVE factory map: `'es'` only |
 | `DEFAULT_STRATEGY` | the default strategy name: `'es'` |
@@ -44,10 +44,10 @@ collision-free playout set):
 - Each strategy's output is float32 of the batch shape, within the EF output range, and
   deterministic (two calls, the same f32 bits).
 - An unknown strategy name raises a `ValueError`.
-- The es with-move form (D-704) returns values bit-identical to the value-only form and the
-  same node count (the best move is a zero-cost by-product); at the ec0 horizon (the terminal
-  depth) its value is the exact endgame integer and its best move is identical to the
-  independent `es_solve`.
+- The es evaluation function (D-705: the value-only twin removed) yields `(values, best_moves)`,
+  the values bit-identical to the exact minimax and the best move a zero-cost by-product; at the
+  ec0 horizon (the terminal depth) its value is the exact endgame integer and its best move is
+  identical to the independent `es_solve`.
 
 ## Conventions
 

@@ -59,8 +59,9 @@ define the evaluation function.
   (`reversi/lm/multi_ply.py`, the dispatcher — 'es' the default, 'alphabeta', 'minimax' — all three the exact same
   minimax, bit-identical; the es is the endgame solver's exact-solver navigation, ~5x faster than the group-order
   alpha-beta at depth 8). Since D-704 the es form also returns the root best move (the argmax over the root children,
-  captured in the existing search at zero extra node cost, values bit-identical to the value-only form), and the
-  dispatcher is a command-line tool (-d <.dat>, -g <position>, -i prints the model plate).
+  captured in the existing search at zero extra node cost); D-705 removed the redundant value-only form, so the es
+  evaluation function now yields both the value and the best move, and the dispatcher is a command-line tool (-d
+  <.dat>, -g <position>, -i prints the model plate).
 
 ## Next steps
 
@@ -166,7 +167,7 @@ define the evaluation function.
 | test/reversi/lm/test\_logistic\_model.py | complete | 31/0/0/0/0 | [docs/test/reversi/lm/test\_logistic\_model.md](docs/test/reversi/lm/test\_logistic\_model.md) |
 | test/reversi/lm/test\_model\_weights.py | complete | 5/0/0/0/0 | [docs/test/reversi/lm/test\_model\_weights.md](docs/test/reversi/lm/test\_model\_weights.md) |
 | test/reversi/lm/test\_multi\_ply\_ef.py | complete | 27/0/3/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_ef.md](docs/test/reversi/lm/test\_multi\_ply\_ef.md) |
-| test/reversi/lm/test\_multi\_ply\_strategies.py | complete | 11/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_strategies.md](docs/test/reversi/lm/test\_multi\_ply\_strategies.md) |
+| test/reversi/lm/test\_multi\_ply\_strategies.py | complete | 10/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_strategies.md](docs/test/reversi/lm/test\_multi\_ply\_strategies.md) |
 | test/reversi/lm/test\_wrk\_analytics.py | complete | 20/0/4/0/0 | [docs/test/reversi/lm/test\_wrk\_analytics.md](docs/test/reversi/lm/test\_wrk\_analytics.md) |
 | test/reversi/lm/test\_wrk\_anova.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_anova.md](docs/test/reversi/lm/test\_wrk\_anova.md) |
 | test/reversi/lm/test\_wrk\_client\_check.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_client\_check.md](docs/test/reversi/lm/test\_wrk\_client\_check.md) |
