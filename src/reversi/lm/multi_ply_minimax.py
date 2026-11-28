@@ -40,10 +40,10 @@ position's empty count to the model horizon, the horizon leaf the compiled EF, t
 at/above-horizon double-pass terminal the exact WOF, the no-move node below the horizon a pass
 (the sides swap, the value negates).
 
-The kernel is 3-parameter (mover, opponent, the bundled per-model plan tuple) and compiled
-without the numba cache (`cache=False`): the D-662 fresh-cache loader is flaky on the
-wide-signature search kernels, and the one-time recompile per process is the cheap, reliable
-price for a stable run.
+The kernel takes mover, opponent and the 19 unpacked per-model plan parameters (no bundled
+tuple) and is compiled WITH the numba cache (`cache=True`) — the D-662 workaround: numba 0.68's
+fresh-cache loader aborts on a wide heterogeneous tuple parameter, so the plan is passed unpacked
+(see the `multi_ply_es` module docstring for the full account).
 """
 
 from typing import Callable
@@ -62,8 +62,16 @@ from reversi.lm.multi_ply_ef import _ef_leaf_value, prepare_multi_ply_plan
 __all__ = ['make_evaluation_function']
 
 
-@nb.njit()
-def _minimax_eval(mover, opponent, plan):
+@nb.njit(cache=True)
+def _minimax_eval(mover, opponent,
+                  w_dense, expanded_offsets, a1, b1,
+                  has_intercept,
+                  mob_masks, mob_sides,
+                  n_squares_arr, bit_shifts_matrix, powers_3,
+                  n_groups_arr, group_size_arr, idx_sort_matrix,
+                  current_col, col_offsets,
+                  num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                  horizon_stones):
     """
     The full-width float32 minimax (no window, no ordering): the exact value of the position,
     from the mover's point of view. The horizon node is the compiled EF leaf, EXCEPT the
@@ -74,13 +82,6 @@ def _minimax_eval(mover, opponent, plan):
         The value of the position (f64 internally; the f32 leaf values are promoted, exactly
         as in `multi_ply_ef._ab_eval` and `multi_ply_es._es_eval`).
     """
-    (w_dense, expanded_offsets, a1, b1, has_intercept,
-     mob_masks, mob_sides,
-     n_squares_arr, bit_shifts_matrix, powers_3,
-     n_groups_arr, group_size_arr, idx_sort_matrix,
-     current_col, col_offsets,
-     num_planes_arr, pack_masks_3d, pack_shifts_3d,
-     horizon_stones) = plan
     # The horizon: the compiled EF leaf (the stones only grow, so >= is the exact horizon test)
     # — the at/above-horizon double-pass terminal excepted (the exact WOF).
     if _popcount(mover | opponent) >= horizon_stones:
@@ -99,7 +100,15 @@ def _minimax_eval(mover, opponent, plan):
             # The terminal below the horizon: the exact WOF (the mover's point of view), as f32.
             return np.float32(final_value_of(mover, opponent))
         # The pass: the sides swap, the value negates (the full-width child, no window).
-        return -_minimax_eval(opponent, mover, plan)
+        return -_minimax_eval(opponent, mover,
+                              w_dense, expanded_offsets, a1, b1,
+                              has_intercept,
+                              mob_masks, mob_sides,
+                              n_squares_arr, bit_shifts_matrix, powers_3,
+                              n_groups_arr, group_size_arr, idx_sort_matrix,
+                              current_col, col_offsets,
+                              num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                              horizon_stones)
     # The full-width max over every legal child (no alpha-beta window, no ordering).
     best = -1e30
     mm = legal
@@ -108,32 +117,73 @@ def _minimax_eval(mover, opponent, plan):
         mm &= mm - Bitboard(1)
         m = Bitboard(1) << Bitboard(s)
         fl = flips_of_move(mover, opponent, m)
-        v = -_minimax_eval(opponent ^ fl, (mover ^ fl) | m, plan)
+        v = -_minimax_eval(opponent ^ fl, (mover ^ fl) | m,
+                           w_dense, expanded_offsets, a1, b1,
+                           has_intercept,
+                           mob_masks, mob_sides,
+                           n_squares_arr, bit_shifts_matrix, powers_3,
+                           n_groups_arr, group_size_arr, idx_sort_matrix,
+                           current_col, col_offsets,
+                           num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                           horizon_stones)
         if v > best:
             best = v
     return best
 
 
-@nb.njit(parallel=True)
-def _search_prange(movers, opponents, out, plan):
+@nb.njit(parallel=True, cache=True)
+def _search_prange(movers, opponents, out,
+                   w_dense, expanded_offsets, a1, b1,
+                   has_intercept,
+                   mob_masks, mob_sides,
+                   n_squares_arr, bit_shifts_matrix, powers_3,
+                   n_groups_arr, group_size_arr, idx_sort_matrix,
+                   current_col, col_offsets,
+                   num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                   horizon_stones):
     """
     The batch minimax over the lanes strictly above the horizon, as a single njit call: the
     lanes loop on numba's workqueue (`prange`), each lane the compiled `_minimax_eval`.
-    The 4-parameter form (the movers / opponents / out arrays, the bundled plan tuple).
+    The signature is the movers / opponents / out arrays, then the 19 unpacked plan parameters
+    (D-662).
     """
     n = movers.shape[0]
     for i in nb.prange(n):
-        out[i] = _minimax_eval(movers[i], opponents[i], plan)
+        out[i] = _minimax_eval(movers[i], opponents[i],
+                               w_dense, expanded_offsets, a1, b1,
+                               has_intercept,
+                               mob_masks, mob_sides,
+                               n_squares_arr, bit_shifts_matrix, powers_3,
+                               n_groups_arr, group_size_arr, idx_sort_matrix,
+                               current_col, col_offsets,
+                               num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                               horizon_stones)
     return out
 
 
-def _search_pool(positions, mw, plan, horizon_stones):
+def _search_pool(positions, mw,
+                 w_dense, expanded_offsets, a1, b1,
+                 has_intercept,
+                 mob_masks, mob_sides,
+                 n_squares_arr, bit_shifts_matrix, powers_3,
+                 n_groups_arr, group_size_arr, idx_sort_matrix,
+                 current_col, col_offsets,
+                 num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                 horizon_stones):
     """The batch minimax over the above-horizon lanes (one njit prange call)."""
     n = positions.shape[0]
     out = np.empty(n, dtype=np.float32)
     if n == 0:
         return out
-    return _search_prange(positions['mover'], positions['opponent'], out, plan)
+    return _search_prange(positions['mover'], positions['opponent'], out,
+                          w_dense, expanded_offsets, a1, b1,
+                          has_intercept,
+                          mob_masks, mob_sides,
+                          n_squares_arr, bit_shifts_matrix, powers_3,
+                          n_groups_arr, group_size_arr, idx_sort_matrix,
+                          current_col, col_offsets,
+                          num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                          horizon_stones)
 
 
 @validate_call(config=ConfigDict(arbitrary_types_allowed=True))
@@ -146,8 +196,9 @@ def make_evaluation_function(mw: ModelWeights) -> Callable[[PositionArray], npt.
     """
     plan17 = prepare_multi_ply_plan(mw)
     horizon_stones = np.int64(64 - mw.ec)
-    # The 19-element bundled plan (the single parameter of the 3-parameter kernel): the dense
-    # weights, then the `prepare_multi_ply_plan` 17-tuple, then the horizon stone count.
+    # The 19-element plan, built as a tuple here then unpacked with `*plan` into the 19
+    # individual kernel parameters (the D-662 workaround — never passed as a bundled tuple):
+    # the dense weights, then the `prepare_multi_ply_plan` 17-tuple, then the horizon count.
     plan = (mw.w_dense,) + tuple(plan17) + (horizon_stones,)
     client_ef = make_evaluation_function_array(mw)
 
@@ -167,7 +218,7 @@ def make_evaluation_function(mw: ModelWeights) -> Callable[[PositionArray], npt.
             out[horizon] = client_ef(flat[horizon])
         above = ~horizon
         if above.any():
-            out[above] = _search_pool(flat[above], mw, plan, horizon_stones)
+            out[above] = _search_pool(flat[above], mw, *plan)
         return out.reshape(positions.shape)
 
     return ef

@@ -23,12 +23,13 @@ below the horizon a pass.
   fewest moves first) + the threaded move set (a node never recomputes its legal moves at
   entry — the parent's look-ahead provides them) are what cut the search tree versus the
   fixed group order.
-- The 6-parameter kernel form (mover, opponent, level, the f64 `wstate`, the int64 `state`,
-  the bundled per-model plan tuple): the plan is the 19-element tuple (the dense weights +
-  the `prepare_multi_ply_plan` 17-tuple + the horizon stone count), so the kernel keeps the
-  narrow signature that the numba 0.68 fresh-cache loader is stable on (D-662) — and it is
-  compiled WITHOUT the numba cache (`cache=False`), the cheap, reliable price for a stable
-  run on the wide-signature search kernels.
+- The kernel form (mover, opponent, level, the f64 `wstate`, the int64 `state`, then the 19
+  per-model plan components as INDIVIDUAL parameters): the plan is passed UNPACKED (the dense
+  weights + the `prepare_multi_ply_plan` 17-tuple + the horizon stone count), not as a bundled
+  tuple — the D-662 workaround, since the numba 0.68 fresh-cache loader aborts on a wide
+  heterogeneous tuple parameter. The kernels are compiled WITH the numba cache (`cache=True`);
+  the es kernel additionally passes its root level as a runtime int64 (not a literal) so
+  `_es_eval` stays a single cached part that reloads cleanly.
 - The int64 `state` layout: the 1-element header (the threaded own move set) + the per-level
   ordering scratch (5 x 64 int64 slots: candidate squares, child mover / opponent bitboards,
   child move sets, look-ahead counts; the per-depth move lists, a node's slice survives its

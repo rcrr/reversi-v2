@@ -940,3 +940,16 @@ D-702 | 2026-11-28 | The endgame-solver CLI test `test_invalid_solver_exits` now
          error line was leaking to the suite console, violating the house rule that a passing test writes nothing (only
          the PERF / VVLONG instruments print). The behaviour is unchanged (the test still asserts the SystemExit).
          Verified: the CLI test class is 3/3 green with a clean console.
+
+D-703 | 2026-11-28 | The es and minimax multi-ply search kernels now compile WITH the numba cache (`cache=True`) and
+         reload from it cleanly, retiring the D-662 workaround that kept them at `cache=False` (a one-time ~30 s
+         recompile per fresh process). The root cause of the D-662 fresh-cache-loader segfault is now understood and
+         removed on our side: numba 0.68's cache loader aborts (an LLVM `Symbol not found` on a `.numba.unresolved$`
+         cross-reference) when a cached kernel takes a wide heterogeneous TUPLE parameter, and — for the es kernel
+         specifically — a literal `1` root level made `_es_eval` compile to a second signature whose forward reference
+         the loader then failed to patch at load. The fix mirrors the always-working `ef` twin: the 19 per-model plan
+         components are passed UNPACKED as individual kernel parameters (the `es` / `minimax` eval kernels are now 24 /
+         21 parameters), and the es `_search_prange` passes its root level as a runtime `np.int64(1)` (not a literal) so
+         `_es_eval` stays a single cached part. Verified: five fresh-process runs of `test_multi_ply_strategies` — cold
+         ~29 s (the one-time compile), then warm ~3.4 s, no segfault, 8/8 (the bit-identity + ec0 exact-integer anchors
+         intact); `_es_eval` now writes a single `.nbc` part.

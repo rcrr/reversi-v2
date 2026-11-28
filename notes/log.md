@@ -604,4 +604,11 @@ Format rules: notes/log_rules.md (rigid — follow when editing this file).
   rejection message on a buffer (`contextlib.redirect_stderr`) so the suite console stays clean (the house rule: a
   passing test writes nothing, only PERF / VVLONG print). Behaviour unchanged (still asserts the SystemExit). Verified:
   the CLI test class 3/3 green, clean console.
+- D-703: the es and minimax search kernels now compile WITH the numba cache (`cache=True`) and reload cleanly, retiring
+  the D-662 `cache=False` workaround (the ~30 s per-process recompile). Root cause found and removed on our side:
+  numba 0.68's cache loader aborts on a wide heterogeneous TUPLE parameter (and, for es, a literal root level that
+  spawned a second `_es_eval` signature whose cross-reference the loader could not patch). Fix: pass the 19 plan
+  components UNPACKED as individual parameters (like the always-working `ef` twin) and the es root level as a runtime
+  `np.int64(1)`. Verified: five fresh-process runs of `test_multi_ply_strategies` — cold ~29 s, warm ~3.4 s, no
+  segfault, 8/8 (bit-identity + ec0 anchors intact); `_es_eval` now a single `.nbc` part.
 - Next: the book (the multi-ply chapter's es variant) is deferred — the user gives the next task after the commit.

@@ -49,13 +49,15 @@ same way it does in the endgame solver.
 The batch is a single njit call over the lanes on numba's workqueue (`prange`), as in
 `multi_ply_ef`.
 
-The search kernel keeps the 6-parameter form (the numba 0.68 fresh-cache loader segfaults on a
-7+-parameter kernel, D-662): the per-model plan (the dense weights, the z2y affine, the
-mobility / pattern-block arrays, the horizon) is bundled in a SINGLE tuple parameter, and the
+The search kernel passes the per-model plan (the dense weights, the z2y affine, the mobility /
+pattern-block arrays, the horizon) as 19 INDIVIDUAL parameters — not a bundled tuple — and the
 per-node mutable data (the f64 window, the threaded move set, the per-level ordering scratch)
-lives in the two state arrays. The kernels are compiled without the numba cache (`cache=False`):
-the fresh cache of this wide-signature kernel loads flakily in numba 0.68 (the same D-662 loader
-bug), and the one-time recompile per process is the cheap, reliable price for a stable run.
+lives in the two state arrays. The kernels are compiled WITH the numba cache (`cache=True`).
+This is the D-662 workaround: numba 0.68's fresh-cache loader aborts on a wide heterogeneous
+TUPLE parameter, and — for the es kernel — a literal `1` root level made `_es_eval` compile to a
+second signature whose `.numba.unresolved$` cross-reference the loader then failed to patch at
+load; passing the plan unpacked and the root level as a runtime int64 keeps every kernel to a
+single cached part that reloads cleanly (the `ef` twin has always passed its plan unpacked).
 """
 
 from typing import Callable
@@ -107,7 +109,7 @@ _MAX_LEVEL = 160
 _STATE_SIZE = _STATE_HEADER + _MAX_LEVEL * _SCRATCH_STRIDE
 
 
-# The 19-element per-model plan tuple (the single bundled parameter of the 6-parameter kernel):
+# The 19 per-model plan components (passed as individual kernel parameters, the D-662 form):
 # the dense weights, then the `prepare_multi_ply_plan` 17-tuple, then the horizon stone count.
 #   0  w_dense
 #   1  expanded_offsets        2  a1            3  b1            4  has_intercept
@@ -119,11 +121,20 @@ _STATE_SIZE = _STATE_HEADER + _MAX_LEVEL * _SCRATCH_STRIDE
 #   18 horizon_stones
 
 
-@nb.njit()
-def _es_eval(mover, opponent, level, wstate, state, plan):
+@nb.njit(cache=True)
+def _es_eval(mover, opponent, level, wstate, state,
+             w_dense, expanded_offsets, a1, b1,
+             has_intercept,
+             mob_masks, mob_sides,
+             n_squares_arr, bit_shifts_matrix, powers_3,
+             n_groups_arr, group_size_arr, idx_sort_matrix,
+             current_col, col_offsets,
+             num_planes_arr, pack_masks_3d, pack_shifts_3d,
+             horizon_stones):
     """
     The float32 es alpha-beta of the multi-ply EF (the exact-solver navigation, the value-only
-    variant), the 6-parameter form. The node's own legal-move set is threaded through `state[0]`
+    variant), the 24-parameter form (the 5 head parameters + the 19 unpacked plan). The node's
+    own legal-move set is threaded through `state[0]`
     (precomputed by the parent's ordering look-ahead — no recompute at entry). The horizon node
     is the compiled EF leaf, EXCEPT the at/above-horizon double-pass terminal (the exact WOF);
     a no-move node below the horizon passes (the sides swap, the value negates). The move loop
@@ -136,13 +147,6 @@ def _es_eval(mover, opponent, level, wstate, state, plan):
         The value of the position, from the mover's point of view (f64 internally; the f32
         leaf values are promoted, exactly as in `multi_ply_ef._ab_eval`).
     """
-    (w_dense, expanded_offsets, a1, b1, has_intercept,
-     mob_masks, mob_sides,
-     n_squares_arr, bit_shifts_matrix, powers_3,
-     n_groups_arr, group_size_arr, idx_sort_matrix,
-     current_col, col_offsets,
-     num_planes_arr, pack_masks_3d, pack_shifts_3d,
-     horizon_stones) = plan
     own = np.uint64(state[0])
     # The horizon: the compiled EF leaf (the stones only grow, so >= is the exact horizon test)
     # — the at/above-horizon double-pass terminal excepted (the exact WOF).
@@ -165,7 +169,15 @@ def _es_eval(mover, opponent, level, wstate, state, plan):
         sa, sb = wstate[0], wstate[1]
         state[0] = int(opp)
         wstate[0], wstate[1] = -wstate[1], -wstate[0]
-        value = _es_eval(opponent, mover, level + 1, wstate, state, plan)
+        value = _es_eval(opponent, mover, level + 1, wstate, state,
+                         w_dense, expanded_offsets, a1, b1,
+                         has_intercept,
+                         mob_masks, mob_sides,
+                         n_squares_arr, bit_shifts_matrix, powers_3,
+                         n_groups_arr, group_size_arr, idx_sort_matrix,
+                         current_col, col_offsets,
+                         num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                         horizon_stones)
         wstate[0], wstate[1] = sa, sb
         return -value
     # The ordering look-ahead: the candidates in the priority-cluster order, each with its
@@ -214,7 +226,15 @@ def _es_eval(mover, opponent, level, wstate, state, plan):
         state[0] = state[sqo + _RES_BASE + i]   # thread the child's move set down
         wstate[0], wstate[1] = -beta, -alpha
         value = _es_eval(np.uint64(state[sqo + _CM_BASE + i]),
-                         np.uint64(state[sqo + _CO_BASE + i]), level + 1, wstate, state, plan)
+                         np.uint64(state[sqo + _CO_BASE + i]), level + 1, wstate, state,
+                         w_dense, expanded_offsets, a1, b1,
+                         has_intercept,
+                         mob_masks, mob_sides,
+                         n_squares_arr, bit_shifts_matrix, powers_3,
+                         n_groups_arr, group_size_arr, idx_sort_matrix,
+                         current_col, col_offsets,
+                         num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                         horizon_stones)
         wstate[0], wstate[1] = sa, sb
         value = -value
         if value > best:
@@ -227,15 +247,27 @@ def _es_eval(mover, opponent, level, wstate, state, plan):
     return best
 
 
-@nb.njit(parallel=True)
-def _search_prange(movers, opponents, out, window, plan):
+@nb.njit(parallel=True, cache=True)
+def _search_prange(movers, opponents, out, window,
+                   w_dense, expanded_offsets, a1, b1,
+                   has_intercept,
+                   mob_masks, mob_sides,
+                   n_squares_arr, bit_shifts_matrix, powers_3,
+                   n_groups_arr, group_size_arr, idx_sort_matrix,
+                   current_col, col_offsets,
+                   num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                   horizon_stones):
     """
     The batch es search over the lanes strictly above the horizon, as a single njit call: the
     lanes loop on numba's workqueue (`prange`), each lane the compiled `_es_eval` with the root
-    window [-R, +R] and the root move set threaded. The 5-parameter form (the movers / opponents
-    / out arrays, the scalar root window, the bundled plan tuple).
+    window [-R, +R] and the root move set threaded. The signature is the movers / opponents /
+    out arrays, the scalar root window, then the 19 unpacked plan parameters (D-662).
     """
     n = movers.shape[0]
+    # The root level as a runtime int64 (not a literal): a literal 1 here made numba compile
+    # _es_eval for a SECOND signature, and the _search_prange -> _es_eval forward reference then
+    # failed to patch at cache load (D-662). A variable keeps _es_eval to a single cached part.
+    root_level = np.int64(1)
     for i in nb.prange(n):
         wstate = np.zeros(2, dtype=np.float64)
         wstate[0], wstate[1] = -window, window
@@ -243,17 +275,41 @@ def _search_prange(movers, opponents, out, window, plan):
         # the threaded root move set in the header, the per-level ordering scratch zeroed.
         state = np.zeros(_STATE_SIZE, dtype=np.int64)
         state[0] = int(legal_moves_of(movers[i], opponents[i]))
-        out[i] = _es_eval(movers[i], opponents[i], 1, wstate, state, plan)
+        out[i] = _es_eval(movers[i], opponents[i], root_level, wstate, state,
+                          w_dense, expanded_offsets, a1, b1,
+                          has_intercept,
+                          mob_masks, mob_sides,
+                          n_squares_arr, bit_shifts_matrix, powers_3,
+                          n_groups_arr, group_size_arr, idx_sort_matrix,
+                          current_col, col_offsets,
+                          num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                          horizon_stones)
     return out
 
 
-def _search_pool(positions, mw, plan, window, horizon_stones):
+def _search_pool(positions, mw, window,
+                 w_dense, expanded_offsets, a1, b1,
+                 has_intercept,
+                 mob_masks, mob_sides,
+                 n_squares_arr, bit_shifts_matrix, powers_3,
+                 n_groups_arr, group_size_arr, idx_sort_matrix,
+                 current_col, col_offsets,
+                 num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                 horizon_stones):
     """The batch es search over the above-horizon lanes (one njit prange call)."""
     n = positions.shape[0]
     out = np.empty(n, dtype=np.float32)
     if n == 0:
         return out
-    return _search_prange(positions['mover'], positions['opponent'], out, window, plan)
+    return _search_prange(positions['mover'], positions['opponent'], out, window,
+                          w_dense, expanded_offsets, a1, b1,
+                          has_intercept,
+                          mob_masks, mob_sides,
+                          n_squares_arr, bit_shifts_matrix, powers_3,
+                          n_groups_arr, group_size_arr, idx_sort_matrix,
+                          current_col, col_offsets,
+                          num_planes_arr, pack_masks_3d, pack_shifts_3d,
+                          horizon_stones)
 
 
 @validate_call(config=ConfigDict(arbitrary_types_allowed=True))
@@ -267,7 +323,8 @@ def make_evaluation_function(mw: ModelWeights) -> Callable[[PositionArray], npt.
     """
     plan17 = prepare_multi_ply_plan(mw)
     horizon_stones = np.int64(64 - mw.ec)
-    # The 19-element bundled plan (the single parameter of the 6-parameter kernel).
+    # The 19-element plan, built as a tuple here then unpacked with `*plan` into the 19
+    # individual kernel parameters (D-662 — never passed as a bundled tuple).
     plan = (mw.w_dense,) + tuple(plan17) + (horizon_stones,)
     window = int(np.ceil(64.0 / (1.0 - 2.0 * mw.logit_clipping))) + 1
     client_ef = make_evaluation_function_array(mw)
@@ -288,7 +345,7 @@ def make_evaluation_function(mw: ModelWeights) -> Callable[[PositionArray], npt.
             out[horizon] = client_ef(flat[horizon])
         above = ~horizon
         if above.any():
-            out[above] = _search_pool(flat[above], mw, plan, window, horizon_stones)
+            out[above] = _search_pool(flat[above], mw, window, *plan)
         return out.reshape(positions.shape)
 
     return ef

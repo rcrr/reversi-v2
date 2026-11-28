@@ -19,12 +19,11 @@ WOF, the no-move node below the horizon a pass.
 
 ## Architecture
 
-- The 3-parameter kernel form (mover, opponent, the bundled per-model plan tuple): the plan is
-  the 19-element tuple (the dense weights + the `prepare_multi_ply_plan` 17-tuple + the
-  horizon stone count), so the kernel keeps the narrow signature that the numba 0.68
-  fresh-cache loader is stable on (D-662) — and it is compiled WITHOUT the numba cache
-  (`cache=False`), the cheap, reliable price for a stable run on the wide-signature search
-  kernels.
+- The kernel form (mover, opponent, then the 19 per-model plan components as INDIVIDUAL
+  parameters): the plan is passed UNPACKED (the dense weights + the `prepare_multi_ply_plan`
+  17-tuple + the horizon stone count), not as a bundled tuple — the D-662 workaround, since the
+  numba 0.68 fresh-cache loader aborts on a wide heterogeneous tuple parameter. The kernels are
+  compiled WITH the numba cache (`cache=True`).
 - The move enumeration is `bitboard_bsf`-first (the ascending square order) with the `x &
   (x-1)` lowest-bit clear — the consistent pair (selecting the highest bit `_bsr` with the
   lowest-bit clear would re-emit the top square and drop the lower ones).
