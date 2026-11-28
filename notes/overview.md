@@ -53,15 +53,8 @@ define the evaluation function.
   at the argument / `cfg.target_level` / the last step.
 - A LaTeX book describing the work exists as an acceptable draft in the `latex/` zone; the PDF is generated with
   `make -C latex latex`.
-- The ENDGAME solver is ported and compiled (the scalar / array minimax + alpha-beta over the board.py per-lane kernels,
-  cross-validated against the C references and the DB goldens); the MULTI-PLY evaluation function extends the LM
-  pipeline: the search descends to the model's ec horizon, the EF as the horizon leaf, over three selectable strategies
-  (`reversi/lm/multi_ply.py`, the dispatcher — 'es' the default, 'alphabeta', 'minimax' — all three the exact same
-  minimax, bit-identical; the es is the endgame solver's exact-solver navigation, ~5x faster than the group-order
-  alpha-beta at depth 8). Since D-704 the es form also returns the root best move (the argmax over the root children,
-  captured in the existing search at zero extra node cost); D-705 removed the redundant value-only form, so the es
-  evaluation function now yields both the value and the best move, and the dispatcher is a command-line tool (-d
-  <.dat>, -g <position>, -i prints the model plate).
+- The ENDGAME solver and the MULTI-PLY evaluation function are in place; the multi-ply search descends to the model's ec
+  horizon (the EF as the horizon leaf), and the validation RMSE keeps falling as the search depth grows.
 
 ## Next steps
 
