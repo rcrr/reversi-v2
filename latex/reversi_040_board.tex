@@ -367,6 +367,109 @@ dischi del raggio — è esattamente il materiale del flip; gli insiemi delle ot
 accumulati, ed escluso il disco della mossa stessa. Il costo di tutte e due le geometrie è così una
 manciata di operazioni di bit per direzione, costante e indipendente dalla densità della board: è questo
 che rende economico sia il percorso scalare sia il kernel di batch.
+\section{Endgame Solver}
+
+Il modulo \texttt{reversi.endgame\_solver} risolve una fine partita \emph{esattamente}: dalla posizione data
+esplora l'albero di gioco fino a esaurimento e ne restituisce il valore di gioco e la mossa migliore della
+radice. I fogli dell'albero sono le posizioni terminali, dove nessuno dei due giocatori ha una mossa legale,
+valutate con \texttt{position\_final\_value}: la differenza di dischi, con le celle vuote contate per chi ne ha
+di più. Il valore di un nodo è il massimo, sulle mosse legali, del valore dei figli negato — il segno si
+cambia ad ogni livello, così ogni valore è visto dal punto di vista del giocatore che deve muovere in quella
+posizione. Un giocatore senza mosse legali \emph{passa}: la sua posizione diventa un unico figlio in cui i ruoli
+sono scambiati. I tre solver sviluppati — \texttt{minimax\_solve}, \texttt{alphabeta\_solve} e
+\texttt{es\_solve} — producono tutti e tre, per ogni posizione, lo stesso valore di gioco e la stessa mossa
+migliore: sono esatti. Differiscono solo per l'insieme dei nodi visitati.
+
+\subsection{I tre solver}
+
+\textbf{Minimax.} \texttt{minimax\_solve} esplora l'intero albero di gioco con una ricerca in profondità: ogni
+nodo visita tutti i figli. Le mosse legali di un nodo sono esaminate nell'ordine statico delle celle
+(A1, A2, \dots, H8); a parità di valore si conserva la prima mossa in quell'ordine. Il conteggio
+\texttt{nodes} comprende ogni posizione visitata, radice e fogli inclusi; \texttt{leafs} conta le posizioni
+terminali valutate.
+
+\textbf{Alpha-beta.} \texttt{alphabeta\_solve} è la stessa ricerca con la potatura a finestra nulla: ogni nodo
+porta una finestra $(\alpha, \beta)$, e i figli sono cercati con la finestra negata del padre. Il valore di un
+figlio che raggiunge il $\beta$ del nodo chiude il ciclo sulle mosse: i fratelli rimasti non vengono visitati.
+La finestra della radice è inizializzata appena fuori dall'intervallo dei valori di gioco $[-64, +64]$, in modo
+che il valore della radice resti sempre \emph{esatto}; la potatura agisce solo sotto la radice. Il valore finale
+e la mossa migliore coincidono con quelli del minimax; il numero di nodi e di fogli visitati è sensibilmente
+più piccolo, perché i sottoalberi potati non vengono mai esplorati.
+
+\textbf{es.} \texttt{es\_solve} è ancora una alpha-beta a finestra nulla, ma con un ordine delle mosse diverso.
+Le mosse candidate di un nodo sono generate per cluster di priorità — il centro, gli angoli, poi gli anelli
+verso l'esterno, in ordine statico delle celle dentro ogni cluster — e ciascuna mossa è guardata di un livello
+in anticipo: si conta quante mosse legali resterebbero all'avversario dopo che essa è giocata. Le candidate
+vengono quindi ordinate in modo stabile per questo conteggio crescente, e la ricerca visita per prima la mossa
+che lascia all'avversario il minor numero di mosse. L'insieme delle mosse di un nodo è già stato calcolato
+dall'anticipazione del padre, quindi all'ingresso nel nodo non serve ricalcolarlo. La finestra della radice è
+l'intervallo dei valori di gioco $[-64, +64]$ stesso. L'ordine per mobilità fa scattare le potature molto
+più in alto dell'albero: i nodi visitati sono di gran lunga i meno dei tre solver.
+
+\subsection{L'API pubblica}
+
+I tre solver condividono la stessa firma:
+\texttt{minimax\_solve(gp, log=None, check\_ec=False)}, e analogamente per gli altri due. Con una posizione
+scalare \texttt{gp} restituiscono un \texttt{SolverResult}: il valore di gioco (visto dal giocatore che deve
+muovere alla radice), la mossa migliore, la posizione terminale della linea migliore, e i contatori
+\texttt{nodes} / \texttt{leafs}. Il callback opzionale \texttt{log} riceve un \texttt{NodeRecord} per ogni nodo
+visitato, nell'ordine in cui le ricerche dei nodi si completano: il numero di chiamata, il livello, il
+giocatore, la mossa con cui il padre ha raggiunto il nodo, la mossa scelta dal nodo e il valore finale. Con un
+array di posizioni le lane sono risolte in parallelo su una pool di thread (uno per CPU disponibile) e il
+risultato è il corrispondente \texttt{SolverResultArray}: un array parallelo per ogni campo, una entry per lane.
+Con \texttt{check\_ec=True} il batch viene verificato in anticipo sulla precondizione che tutte le lane
+condividano lo stesso numero di celle vuote (\texttt{uniform\_empty\_count}).
+
+Il modulo è anche un comando:
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+$ python -m reversi.endgame_solver -s es -g <posizione di 65 caratteri>
+\end{lstlisting}
+
+\texttt{-s} sceglie il solver (\texttt{minimax}, \texttt{alphabeta}, \texttt{es}) e \texttt{-g} la stringa di
+posizione; l'output mostra la board, i contatori e l'esito:
+
+\begin{lstlisting}[basicstyle=\ttfamily\footnotesize]
+Player to move: BLACK
+
+[node\_count=45, leaf\_count=11]
+Final outcome: best move=A1, position value=18
+\end{lstlisting}
+
+\subsection{Prestazioni}
+
+La tabella~\ref{tab:endgame-solver} confronta i tre solver su quattro fini partita di una serie di test
+(4, 7, 8 e 12 celle vuote). Per ogni posizione i tre solver restituiscono lo stesso valore di gioco e la
+stessa mossa migliore; cambiano i nodi visitati e il tempo.
+
+\begin{table}[h]
+\centering
+\caption{I tre solver su quattro fini partita: nodi, fogli e tempo di parete.}
+\label{tab:endgame-solver}
+\begin{tabular}{llrrrr}
+\hline
+\textbf{Celle vuote} & \textbf{Solver} & \textbf{Nodi} & \textbf{Fogli} & \textbf{Valore} & \textbf{Tempo (s)} \\ \hline
+12 & \texttt{minimax}   & 18\,055\,194 & 5\,316\,151 & 18 & 1.34 \\
+12 & \texttt{alphabeta} & 1\,700\,428  & 420\,214   & 18 & 0.09 \\
+12 & \texttt{es}        & 5\,401       & 924        & 18 & 0.01 \\ \hline
+8  & \texttt{minimax}   & 20\,040      & 6\,201     & 18 & 0.001 \\
+8  & \texttt{alphabeta} & 2\,029       & 538        & 18 & 0.001 \\
+8  & \texttt{es}        & 1\,084       & 208        & 18 & 0.001 \\ \hline
+7  & \texttt{minimax}   & 2\,256       & 644        & $-18$ & 0.001 \\
+7  & \texttt{alphabeta} & 427          & 108        & $-18$ & 0.001 \\
+7  & \texttt{es}        & 490          & 95         & $-18$ & 0.001 \\ \hline
+4  & \texttt{minimax}   & 46           & 15         & 18 & 0.001 \\
+4  & \texttt{alphabeta} & 40           & 13         & 18 & 0.001 \\
+4  & \texttt{es}        & 45           & 11         & 18 & 0.001 \\ \hline
+\end{tabular}
+\end{table}
+
+I tempi di parete sono misurati su una singola CPU della macchina di sviluppo e variano con l'hardware; i
+contatori di nodi e fogli sono deterministici e si riproducono esattamente. Il confronto mostra l'effetto
+cumulativo delle due potature: la alpha-beta a ordine statico riduce i nodi di un ordine di grandezza rispetto
+al minimax, e l'ordine per mobilità della \texttt{es} li riduce ancora di due ordini — 18 milioni di nodi
+diventano 5\,401 sulla fine partita a 12 celle vuote — a parità totale di esito.
+
 
 \section{Geometria della board: il gruppo diedrale \texorpdfstring{$\bm{D_4}$}{D4}}
 

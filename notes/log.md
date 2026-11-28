@@ -611,4 +611,13 @@ Format rules: notes/log_rules.md (rigid — follow when editing this file).
   components UNPACKED as individual parameters (like the always-working `ef` twin) and the es root level as a runtime
   `np.int64(1)`. Verified: five fresh-process runs of `test_multi_ply_strategies` — cold ~29 s, warm ~3.4 s, no
   segfault, 8/8 (bit-identity + ec0 anchors intact); `_es_eval` now a single `.nbc` part.
-- Next: the book (the multi-ply chapter's es variant) is deferred — the user gives the next task after the commit.
+- Book workstream (uncommitted, no D-number): the multi-ply chapter's es variant. The 0153 depth ladder was re-run
+  with the es strategy only over the fixed 2000-position REGAB ec20 corpus and extended from d0-d12 to d0-d14 (the
+  ec7/ec6 0153 models trained by cloning ec8, bit-exact `CLIENT_CHECK`); d13 RMSE 2.772 (~35 min), d14 RMSE 2.539
+  (~80 min) — the curve keeps falling, no floor to d14, and the even-depth recovery steps (d10/d12/d14) persist.
+  Chapter 19 section 19.6 was rewritten to the 0-14 scale (two matplotlib figures, black markers, data-driven:
+  `latex/plot_multi_ply_ladder.py` and `figures/fig320_multi_ply_data.csv`) and the chapter got a full wording pass
+  (foglio to foglia, feminine, throughout; the intro + 19.1 + 19.2 edits). Full book rebuilt: 176 pages, 0 undefined
+  refs.
+- Next: the chapter 19 review continues paragraph by paragraph (19.2 done, 19.3 next); the book stays uncommitted by
+  policy.

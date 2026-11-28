@@ -1,0 +1,213 @@
+%
+% reversi_320_multi_ply_ef.tex
+%
+% This file is part of the reversi program
+% http://github.com/rcrr/reversi-v2
+%
+% Author Roberto Corradini mailto:rob_corradini@yahoo.it
+% Copyright 2026 Roberto Corradini. All rights reserved.
+%
+% License
+%
+% This program is free software; you can redistribute it and/or modify it
+% under the terms of the GNU General Public License as published by the
+% Free Software Foundation; either version 3, or (at your option) any
+% later version.
+%
+% This program is distributed in the hope that it will be useful,
+% but WITHOUT ANY WARRANTY; without even the implied warranty of
+% MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+% GNU General Public License for more details.
+%
+% You should have received a copy of the GNU General Public License
+% along with this program; if not, write to the Free Software
+% Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307.
+% or visit the site <http://www.gnu.org/licenses/>.
+%
+%-----------------------------------------------------------------------------
+% Parte III — Search. Capitolo: Multi-ply evaluation function.
+%
+\part{Search}
+
+\chapter{Multi-ply evaluation function}
+\label{ch:multi-ply-ef}
+
+La funzione di valutazione della posizione descritta nel capitolo~\ref{ch:evaluation-function}
+stimato il risultato di una posizione non terminale in \emph{un solo step}: calcola gli indici
+principali delle feature, raccoglie i pesi densi corrispondenti, forma il predittore lineare e lo
+trasforma nella stima $\hat{z}$. Questa è una valutazione a \emph{profondità zero}. La
+\emph{multi-ply evaluation function} (il modulo \texttt{reversi.lm.multi\_ply\_ef}) generalizza questa
+valutazione: anziché fermarsi alla posizione data, scende con una ricerca \emph{vincolata a un
+orizzonte} e valuta le foglie della ricerca con la stessa funzione di valutazione. In altre parole,
+è una ricerca fatta a molteplici livelli i cui valori calcolati in corrispondenza delle foglie non
+sono il punteggio esatto di fine partita, ma la \emph{stima del modello}: la funzione di valutazione
+diventa così in grado di ``vedere'' tante mosse in anticipo quanta è la profondità di ricerca. È la
+stessa disciplina di ricerca del solver esatto di fine partita (Parte~I), applicata non a una
+risoluzione completa dell'albero, ma a una valutazione.
+
+\section{L'orizzonte e il contratto di ricerca}
+
+Ogni modello porta un \emph{orizzonte} espresso come numero di celle vuote: $B = \texttt{mw.ec}$. La
+ricerca parte dal numero di celle vuote $A$ della posizione in ingresso e scende fino a $B$. Il
+contratto è $A \ge B$:
+\begin{itemize}
+  \item $A < B$ è un \emph{errore di contratto} (un \texttt{ValueError} che nomina il conteggio in
+        difetto): la posizione è già \emph{sotto} l'orizzonte del modello e non può essere cercata;
+  \item $A = B$ è la valutazione pura a profondità zero: la fabbrica delega queste lane alla funzione
+        di valutazione del client in \emph{una singola chiamata batch}, così l'ancora a profondità
+        zero è bit-identica per costruzione;
+  \item $A > B$ è la ricerca vera e propria: l'alpha-beta scende da $A$ fino a $B$.
+\end{itemize}
+Un batch in ingresso viene prima selezionato e quindi indirizzato sull'orizzonte: le lane a $A = B$
+passano alla funzione di valutazione del client, le lane a $A > B$ alla ricerca.
+
+\section{Struttura del codice di ricerca}
+
+Il valore di una foglia all'orizzonte è la funzione di valutazione \emph{di quella posizione}, ma
+calcolata da un kernel \emph{compilato} e non dal percorso Python del client. Il kernel è una
+\emph{trascrizione seriale} dei kernel compilati del client: ne ricalca \emph{gli stessi corpi} in
+forma a posizione singola — le anti-trasformazioni $\bm{D_4}$ di \texttt{board}, il ciclo di mobilità
+di \texttt{mobility}, la pipeline pack/base-3/minimo-di-coset di \texttt{pattern} — e riutilizza la
+stessa preparazione dei pesi del client per gli offset densi. Il principio è quello del
+\emph{no-drift}: i due percorsi condividono la medesima aritmetica per elemento, e un test di
+\emph{parità degli indici} fissa l'accordo bit-esatto — una deriva in uno dei due percorsi
+verrebbe evidenziata come errore dalla suite di test.
+
+La trascrizione è \emph{seriale} e non batch per una ragione tecnica: i kernel batch
+\emph{parallelizzabili} non possono essere chiamati dall'interno della regione parallela della
+ricerca (le chiamate parallele annidate non sono ammesse), e a posizione singola la forma seriale è
+di gran lunga più rapida, perché le forme batch pagano a ogni chiamata un sovraccarico fisso di
+scheduler. La foglia compilata produce quindi, per una singola posizione: la riga di indici
+(bit-esatta con la pipeline del client), la raccolta dei pesi in float32, la \emph{somma
+sequenziale} in float32, l'\emph{expit} a tratti in float32 (la stessa forma della sigmoide del
+client) e l'affinità \texttt{z2y}. Il risultato è \emph{deterministico} (gli stessi bit float32 a
+ogni esecuzione) e cade entro un limite \emph{misurato} rispetto alla funzione di valutazione del
+client: la differenza tra la somma pairwise di NumPy e la somma sequenziale è confinata alle cifre
+meno significative del float32 — un arrotondamento di poche unità di risoluzione del numero in
+virgola mobile — sul predittore lineare, e viene ulteriormente attenuata dall'expit e dall'affinità
+\texttt{z2y}.
+
+\section{La ricerca e le tre strategie}
+
+La ricerca multi-ply è la disciplina del solver di fine partita, nella sua variante \emph{solo-valore}:
+un \emph{negamax} in float32 che scende dal numero di celle vuote d'ingresso $A$ fino all'orizzonte $B$
+del modello. Il valore di un nodo è visto dal punto di vista di chi deve muovere in quel nodo, e i
+valori dei figli vengono negati a ogni livello. All'orizzonte il nodo è la foglia di valutazione
+compilata; l'unica eccezione è il \emph{terminale} — un nodo in cui nessun giocatore ha più mosse
+legali, la partita è finita — che restituisce il punteggio esatto di fine partita (la differenza di
+dischi, con le celle vuote assegnate al giocatore vincente). È per questo che, con l'orizzonte posto a
+board piena (modello a \texttt{ec} zero), ogni foglia è un terminale vero e la ricerca coincide con il
+solver esatto: la funzione di valutazione restituisce il valore esatto di fine partita.
+
+La stessa ricerca è disponibile in \emph{tre strategie} che producono il \emph{medesimo} valore — il
+minimax esatto, bit-identico — ma con \emph{efficienze diverse}, cioè visitando un numero diverso di
+nodi. La strategia di default, \texttt{es}, è la medesima ricerca del solver esatto di fine partita:
+\emph{ordina le mosse per mobilità dell'avversario} e \emph{applica il beta cut alla finestra nulla}.
+È la forma più rapida, e proprio per questo rende accessibile la coda profonda della scala di
+profondità. Le altre due — \texttt{alphabeta}, la variante a ordinamento di priorità fisso, e
+\texttt{minimax}, il minimax a larghezza piena senza potatura — restituiscono lo stesso valore,
+visitando più nodi.
+
+\section{L'API pubblica}
+
+L'interfaccia pubblica è una fabbrica, \texttt{make\_evaluation\_function(mw)}, che chiude sul
+modello \texttt{mw} e restituisce la funzione di valutazione \texttt{ef}. Il contratto di \texttt{ef}
+è \emph{strettamente batch}: accetta un \texttt{PositionArray} strutturato di qualsiasi forma e
+restituisce un array float32 della stessa forma; una posizione scalare o delle liste nude vengono
+rifiutate. Prima di costruire la foglia compilata, la fabbrica chiama
+\texttt{prepare\_multi\_ply\_plan(mw)}, che calcola \emph{una volta sola} i dati preparati per
+modello — gli offset densi, le costanti dell'affinità \texttt{z2y}, la bandiera
+dell'intercetto, le maschere e i lati di mobilità e gli array del blocco pattern — e li chiude nel
+kernel.
+
+Il contratto di uscita in $\hat{y}$ si applica invariato: \emph{nessun} clip in alcun punto della
+catena. La finestra alla radice è derivata dal clipping: con $\alpha$ il logit-clipping,
+\begin{equation}
+  R = \left\lceil \frac{64}{1 - 2\alpha} \right\rceil + 1 ,
+\end{equation}
+che contiene per intero l'intervallo di uscita della funzione di valutazione
+$\pm\,\frac{64}{1-2\alpha}$ (per $\alpha = 0.01$, $R = 67$ contro una fascia $\pm 65.31$).
+
+\section{Comportamento e prestazioni}
+
+La correttezza è fissata da una \emph{scala di profondità}. L'ancora a profondità zero
+($A = B$) è bit-esatta per delega alla funzione di valutazione del client. Le profondità 1 e 2
+riproducono, entro la tolleranza, un oracolo minimax \emph{indipendente} a larghezza piena (Python
+puro, senza potatura, con la propria enumerazione delle mosse): l'indipendenza dell'oracolo sta nella
+logica di ricerca, mentre la correttezza della foglia è un vincolo fissato a parte. Le profondità 3 e 4
+verificano il contratto strutturale (float32, la forma del batch, $|v|$ entro la fascia di uscita,
+determinismo). Un test di \emph{disciplina} su un modello banale a solo-intercetto — in cui ogni
+foglia è la costante $y_0$ — fissa esattamente la convenzione dei segni e la gestione del passo: una
+radice normale a profondità uno vale $-y_0$, una radice in \emph{pass} vale $+y_0$.
+
+Con l'orizzonte a \texttt{ec} zero la ricerca diventa esatta, e un test di \emph{identità esatta}
+lo verifica: sulle posizioni del corpus in cui un lato è a zero dischi (il terminale a doppio
+passo, il valore $\pm 64$) il valore della funzione di valutazione, letto come float, è
+\emph{identico} all'intero esatto ricalcolato dal solver indipendente — la foglia di stima del
+modello non viene mai raggiunto.
+
+Le prestazioni misurate confermano i due meccanismi di risparmio. L'ordine best-first fisso riduce i
+nodi visitati a parità di valori bit-esatti: su un campione di 250 posizioni, $-40\%$ dei nodi e
+$2.0\times$ più rapido a profondità 5, $-52\%$ e $1.5\times$ a profondità 6; su un caso di 1000
+posizioni a profondità 6 il tempo a otto core scende da $\approx 26\,$s a $\approx 6\,$s ($4\times$).
+Eseguire il batch come \emph{una singola chiamata parallela} sulle lane (la workqueue di Numba,
+anziché una pool di thread Python) scala su tutti i core: da $\approx 101$\,ms/lane della pool a
+$\approx 18$--$26$\,ms/lane. Infine, delegare le lane all'orizzonte a \emph{una singola} chiamata
+batch della funzione di valutazione del client ($\approx 1$\,s) invece di una chiamata per posizione
+($\approx 6.5$\,min per 190\,000 posizioni) rimuove il collo di bottiglia di sovraccarico batch.
+
+\section{La scala di profondità: accuratezza e costo}
+
+La misura diretta del compromesso tra accuratezza e costo si ottiene con una \emph{scala di
+profondità}. Un corpus fisso di 2\,000 posizioni a venti celle vuote, preso dal database
+\texttt{REGAB} e dotato del valore esatto di fine partita calcolato dal solver, viene valutato dalla
+famiglia di modelli \texttt{0153} a \emph{orizzonti decrescenti}. Poiché la profondità di ricerca è,
+per costruzione, la differenza tra le celle vuote della posizione e l'orizzonte del modello, far
+scendere l'orizzonte da 20 a 6 fa scorrere la profondità da 0 a 14: a ogni gradino il corpus e il
+riferimento esatto restano invariati, e cambia solo l'orizzonte — cioè la profondità. La scala è
+misurata con la forma di ricerca a \emph{ordinamento dinamico per mobilità}, la disciplina completa
+del solver di fine partita applicata alla valutazione: a parità di valori essa visita
+sensibilmente meno nodi dell'ordinamento best-first fisso, ed è proprio questo a rendere accessibile
+la coda deep-endgame della scala.
+
+% generata da: python3 latex/plot_multi_ply_ladder.py  (dati: figures/fig320_multi_ply_data.csv)
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig320_multi_ply_rmse.png}
+  \caption{Accuratezza della multi-ply evaluation function: errore quadratico medio (RMSE) rispetto al
+           valore esatto di fine partita in funzione della profondità di ricerca. Famiglia di modelli
+           0153, corpus fisso di 2\,000 posizioni a 20 celle vuote; la profondità $d$ è la differenza
+           tra le celle vuote della posizione e l'orizzonte del modello.}
+  \label{fig:multi-ply-rmse}
+\end{figure}
+
+La figura~\ref{fig:multi-ply-rmse} mostra l'accuratezza. La curva scende in modo \emph{monotono e
+regolare}, da 6.75 a profondità 0 (contro i 6.50 di RMSE di validazione del modello \texttt{0153},
+Sezione~\ref{sec:limite-dati}: la piccola anomalia è verosimilmente imputabile al fatto che qui si
+valutino \emph{solo} 2\,000 posizioni) a 2.54 a profondità 14, e non mostra alcun pavimento nella fascia
+misurata: ogni gradino compra un po' di accuratezza in più. La discesa è ripida nei primi gradini —
+la metà del guadagno totale si ottiene già a profondità 3, a un costo trascurabile — e via via si
+appiattisce verso la coda, dove gli ultimi decimi di errore si pagano cari.
+
+% generata da: python3 latex/plot_multi_ply_ladder.py  (dati: figures/fig320_multi_ply_data.csv)
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig320_multi_ply_time.png}
+  \caption{Costo della stessa campagna: tempo di calcolo del batch di 2\,000 posizioni a ogni
+           profondità di ricerca, su scala logaritmica. La crescita è esponenziale, con un fattore
+           medio di circa 2.5 per grado di profondità; la scala intera (0--14) sta in circa due ore e mezza.
+           }
+  \label{fig:multi-ply-time}
+\end{figure}
+
+La figura~\ref{fig:multi-ply-time} mostra il costo. Il tempo di calcolo del batch cresce in modo
+\emph{esponenziale}, con un fattore medio di circa 2.5 a ogni grado di profondità in più: la scala
+intera, dalla profondità 0 alla 14, sta in circa \emph{due ore e mezza} per 2\,000 posizioni. È
+l'ordinamento dinamico per mobilità a tenere questo costo in regime di minuti — con l'ordinamento
+best-first fisso gli ultimi due gradini della scala esigerebbero ore, non minuti — a \emph{parità di
+valori}: le due forme visitano nodi in misura diversa ma producono lo stesso minimax.
+
+Il quadro che ne emerge è quello di un \emph{ginocchio} netto tra due regimi. La fascia a profondità
+bassa (fino a circa 4--5) è economica e porta la maggior parte del guadagno in accuratezza: è il
+territorio della valutazione in partita. La fascia profonda (da 6 in su) è costosa e compra gli
+ultimi decimi di errore.
