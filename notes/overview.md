@@ -76,10 +76,8 @@ define the evaluation function.
   generation scripts for the test sets (EC < 20, perhaps 16 or fewer — runs in days, replicable in days), and build all
   the suite's tests on documented, replicable batches; port the REGAB solved-position generation to Python (drop the
   full-random-game constraint — the seed, the EC, and the batch game count are specified at generation time).
-- The LaTeX book — planned improvements: document program usage (once the FEATURE-SET campaign is complete); add a
-  chapter describing the results over the LOGISTELLO model definition; rewrite the Introduction (purpose, usage,
-  results); document the Kogge-Stone legal-moves and make-move algorithms; insert an extensive bibliography; fine-tune
-  the wording and apply corrections.
+- The LaTeX book — planned improvements: rewrite the Introduction (purpose, usage, results); insert an extensive
+  bibliography; fine-tune the wording and apply corrections.
 
 ## Source files
 
