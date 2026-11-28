@@ -166,7 +166,7 @@ define the evaluation function.
 | test/reversi/lm/test\_logistic\_model.py | complete | 31/0/0/0/0 | [docs/test/reversi/lm/test\_logistic\_model.md](docs/test/reversi/lm/test\_logistic\_model.md) |
 | test/reversi/lm/test\_model\_weights.py | complete | 5/0/0/0/0 | [docs/test/reversi/lm/test\_model\_weights.md](docs/test/reversi/lm/test\_model\_weights.md) |
 | test/reversi/lm/test\_multi\_ply\_ef.py | complete | 27/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_ef.md](docs/test/reversi/lm/test\_multi\_ply\_ef.md) |
-| test/reversi/lm/test\_multi\_ply\_strategies.py | complete | 6/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_strategies.md](docs/test/reversi/lm/test\_multi\_ply\_strategies.md) |
+| test/reversi/lm/test\_multi\_ply\_strategies.py | complete | 8/0/0/0/0 | [docs/test/reversi/lm/test\_multi\_ply\_strategies.md](docs/test/reversi/lm/test\_multi\_ply\_strategies.md) |
 | test/reversi/lm/test\_wrk\_analytics.py | complete | 20/0/7/0/0 | [docs/test/reversi/lm/test\_wrk\_analytics.md](docs/test/reversi/lm/test\_wrk\_analytics.md) |
 | test/reversi/lm/test\_wrk\_anova.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_anova.md](docs/test/reversi/lm/test\_wrk\_anova.md) |
 | test/reversi/lm/test\_wrk\_client\_check.py | complete | 7/0/0/0/0 | [docs/test/reversi/lm/test\_wrk\_client\_check.md](docs/test/reversi/lm/test\_wrk\_client\_check.md) |

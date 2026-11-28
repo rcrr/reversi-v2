@@ -919,3 +919,17 @@ D-700 | 2026-11-28 | The multi-ply evaluation function gained two search strateg
          `test_multi_ply_strategies` module (6 tests: the three strategies bit-identical at depth 4, the dispatcher
          contract) is inserted in `run_utests.sh` after `test_multi_ply_ef`. Verified: the new module + the existing
          `test_multi_ply_ef` green.
+
+D-701 | 2026-11-28 | The multi-ply strategy tests gained the ec0 endgame anchor that closes the verification chain for
+         the es and minimax strategies. The chain audit found the gap: the three strategies were pinned bit-identical at
+         depth 4 (agreement) and the alphabeta strategy was pinned against the independent exact engine at the ec0 / ec4
+         terminal depths (correctness), but the es and minimax were verified only by their depth-4 agreement with
+         alphabeta — a shared-contract bug (the horizon, the terminal double-pass, the pass negation, the negamax sign)
+         or an es-specific endgame-only regression would keep them bit-identical and slip past every test. The new
+         TestMultiPlyStrategyEndgameAnchor in `test_multi_ply_strategies.py` evaluates the 15 generic ec4 corpus
+         positions over the ec0 fixture (the horizon the 64-stone board, the search to the terminal) with all three
+         strategies through the dispatcher and asserts each value identical (as float) to the exact endgame integer
+         recomputed by `alphabeta_solve` — pinning es and minimax directly to the ground truth at the terminal depth.
+         The module docstring now documents the full anchoring chain (agreement + correctness + the ground-truth
+         certification in `test_endgame_solver` / `test_multi_ply_ef`). Verified: the module is 8/8 green (6 identity +
+         2 anchor).
